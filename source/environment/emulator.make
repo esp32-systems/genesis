@@ -38,7 +38,7 @@ endif
 
 emulator: $(RUNDEPS)
 	cmake $(CMAKEGENERATOR) -S $(call CMAKEPATH,$(ROOTDIR)runtime) -B $(call CMAKEPATH,$(EMULATOR_BUILD)) -DROOTDIR=$(call CMAKEPATH,$(ROOTDIR)) -DAPPDIR=$(call CMAKEPATH,$(CURDIR)) -DBACKSLASH=$(BACKSLASH) -DCPU_DEBUGGER=$(if $(filter 1,$(CPU_DEBUGGER)),ON,OFF)
-	$(MAKE) -C $(EMULATOR_BUILD) -j10
+	$(MAKE) -C $(EMULATOR_BUILD) -j5
 	mkdir -p $(ROOTDIR)../build
 	cp $(EMULATOR_BUILD)/runtime$(EXESUFFIX) $(ROOTDIR)../build/$(APPNAME)$(EXESUFFIX)
 
@@ -54,7 +54,7 @@ WINDOWS_OUT = $(ROOTDIR)../build/windows
 
 windows: $(RUNDEPS)
 	cmake -S $(ROOTDIR)runtime -B $(WINDOWS_BUILD) -DCMAKE_TOOLCHAIN_FILE=$(BUILDENVDIR)windows.cmake -DROOTDIR=$(ROOTDIR) -DAPPDIR=$(CURDIR) -DBACKSLASH=1 -DCPU_DEBUGGER=$(if $(filter 1,$(CPU_DEBUGGER)),ON,OFF)
-	$(MAKE) -C $(WINDOWS_BUILD) -j10
+	$(MAKE) -C $(WINDOWS_BUILD) -j5
 	mkdir -p $(WINDOWS_OUT)
 	cp $(WINDOWS_BUILD)/runtime.exe $(WINDOWS_OUT)/$(APPNAME).exe
 	cp $(ROOTDIR)../build/SDL3-*/x86_64-w64-mingw32/bin/SDL3.dll $(WINDOWS_OUT)

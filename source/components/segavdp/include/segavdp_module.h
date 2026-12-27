@@ -43,9 +43,11 @@ typedef struct {
     bool half;                                                                      // The first half of a command has come
     bool fillWaits;                                                                 // A fill is waiting for what to fill with
     bool isPAL,isOdd;                                                               // Odd : the second field, when interlaced
-    bool vPending,hPending;                                                         // Interrupts
+    bool vPending,hPending,xPending;                                                // Interrupts : the last is the light gun's
     bool vFlag;                                                                     // The status's
     volatile uint8_t spriteFlags;                                                   // $40 too many, $20 two touched : from the drawing
+    bool lineWaits;                                                                 // The line has begun, and not been drawn
+    uint64_t lateScrolls;                                                           // Which vertical scrolls are for the next
     int hCount;                                                                     // Lines to the next H interrupt
     int line;                                                                       // The line now
     uint32_t lineTime;                                                              // and when it began
@@ -59,19 +61,21 @@ typedef struct {
 extern VDPSTATE vdp;
 
 bool VDPInitialise(uint16_t *vram);                                                 // Its memory, VDP_VRAM_WORDS
-void VDPReset(bool isPAL);
+void VDPReset(bool isPAL,uint32_t now);
 void VDPWriteData(uint16_t d,uint32_t now);
 void VDPWriteControl(uint16_t d,uint32_t now);
 uint16_t VDPReadData(uint32_t now);
 uint16_t VDPReadStatus(uint32_t now);
 uint16_t VDPReadCounters(uint32_t now);
 void VDPStartLine(int line,uint32_t now);                                           // The line counter changes
+void VDPVerticalFlag(void);                                                         // The picture has ended,
 void VDPVerticalInterrupt(void);                                                    // A little into the first line after the picture
 void VDPStartFrame(bool draw);                                                      // Before line 0
 void VDPDrawLine(int line);                                                         // Ask for a line
 void VDPLatchCounters(uint32_t now);                                                // The light gun's input
-int VDPInterruptLevel(void);                                                        // 0, 4 or 6
-void VDPAcknowledge(int level);
+void VDPSeeLight(uint32_t now);                                                     // It is : that keeps them, and may interrupt
+int VDPInterruptLevel(void);                                                        // 0, 2, 4 or 6
+void VDPAcknowledge(void);
 int VDPActiveLines(void);                                                           // 224 or 240
 int VDPTotalLines(void);                                                            // 262 or 313
 void VDPPokeVRAM(uint32_t a,uint8_t d);                                             // For the debugger and tests
@@ -82,6 +86,7 @@ static inline uint8_t VDPPeekVRAM(uint32_t a) { return ((const uint8_t *)vdp.vra
 //
 uint16_t VDPBusRead(uint32_t address);                                              // For DMA
 void VDPBusWait(uint32_t clocks);                                                   // The processor waits
+void VDPInterruptEnabled(void);                                                     // The same, because of what the 68000 has just written
 void VDPInterruptChanged(void);                                                     // VDPInterruptLevel() may have
 
 // *******************************************************************************************
@@ -103,7 +108,8 @@ typedef struct {
     int lineCount;
     int line;
     uint8_t vScroll;                                                                // As it was at the frame's start
-    uint8_t hLatched;
+    uint32_t lineTime;                                                              // When it began (the machine sets it)
+    bool hasEnded;                                                                  // The status has said already that the picture has
 } SMSVDPSTATE;
 
 extern SMSVDPSTATE smsvdp;                                                          // Its memory is the start of vdp.vram
@@ -112,7 +118,7 @@ void SVDReset(bool isPAL,bool isGameGear,bool canBeTall);
 void SVDWriteData(uint8_t d);
 void SVDWriteControl(uint8_t d);
 uint8_t SVDReadData(void);
-uint8_t SVDReadStatus(void);
+uint8_t SVDReadStatus(uint32_t now);                                                // now is when the chip is read
 uint8_t SVDReadLine(void);                                                          // The V counter
 void SVDStartLine(int line);
 void SVDStartFrame(bool draw);

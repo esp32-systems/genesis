@@ -20,10 +20,13 @@ entries:
     clk (noflash)
 
 #
-#       The TMS9900 is in ti4_memory.c : its jump table and its tables are read for every instruction, so they are in
-#       internal RAM.
+#       The 68000 is in gen_memory.c and the Z80 in gen_z80.c : their jump tables are read for every instruction, so they are in internal
+#       RAM, with the tables that the video chip's drawing uses for every line.
 #
-[mapping:ti99_4a_cpu]
+[mapping:genesis_cpus]
 archive: libcomponents.a
 entries:
-    ti4_memory (noflash_data)
+    gen_memory (noflash_data)
+    gen_z80 (noflash_data)
+    vdp_draw (noflash_data)
+    vdp_draw4 (noflash_data)

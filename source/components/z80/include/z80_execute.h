@@ -2,7 +2,7 @@
 // *******************************************************************************************
 //
 //      Name :      z80_execute.h
-//      Purpose :   The Z80's run loop, and the R800's, included by the machine.
+//      Purpose :   The Z80's run loop, included by the machine.
 //      Date :      27th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
@@ -20,13 +20,6 @@
 //          Z80_IN(p), Z80_OUT(p,d) Ports (p is the 16 bit port, BC or A:n)
 //          Z80_TRAP()              ED FE : something of the emulator's (the tape). The registers are in z80
 //
-//      and for the R800 (Z80_R800), which has the same instructions but counts its time differently :
-//
-//          R800_EXTRA(a)           The cycles more that each byte takes, where a is (0 the DRAM)
-//          R800_ANY_EXTRA()        False if that is 0 everywhere, now
-//          R800_PORT_WAIT(p,t)     The cycles to wait at time t before port p can be used
-//          R800_IO_CYCLES
-//
 //      During any of those functions z80.elapsed is the cycles run by this call before this instruction.
 //      What changes the memory map, or the interrupt, sets z80.attention : it is seen after the instruction. With
 //      z80.stop too it returns then, however many cycles it was to run.
@@ -37,14 +30,7 @@
 //      are in processor registers. So each function here has that structure as its first argument, s, which macros add.
 //      (The way of doing it is the Aquarius+'s.)
 //
-//      The Z80's time is each instruction's T-states, and the MSX's extra one for each opcode fetched.
-//      The R800's is what it does on the bus (msx_r800.c has the rules) :
-//
-//      -   A byte of code is 1, or 2 and the memory's extra when it isn't in the DRAM.
-//      -   The first access after code has a break first, and so does the code after it : both are counted with
-//          that access. So has a read after a write, or a write after a read. s->state is the
-//          kind of the last access, and is known when this is compiled, so costs nothing.
-//      -   Going on into the next 256 bytes has a break too. That is found by _Z80Careful(), so a block is 256 bytes, not 8K.
+//      This was the MSX's, which also has an R800, and waits at each opcode. That is taken out here.
 //
 //      Written from the Z80's documentation (Zilog's Z80 CPU User Manual, and "The
 //      Undocumented Z80 Documented" by Sean Young for the flags' bits 3 and 5 and MEMPTR).
@@ -91,13 +77,6 @@ typedef struct {
     unsigned r;
     int count;                                                                      // Cycles run
     int limit;                                                                      // Stop when there are this many
-    #ifdef Z80_R800
-    int state;                                                                      // The kind of the last access in this
-    int before;                                                                     // instruction, and in the one before
-    int slow;                                                                       // More that each byte of code takes
-    int back;                                                                       // The break when it goes back to the code
-    bool any;                                                                       // Some memory isn't in the DRAM
-    #endif
 } Z80LOCAL;
 
 #define cycles          (s->count)
@@ -179,56 +158,21 @@ typedef struct {
 //
 // *******************************************************************************************
 //
-//      COST() has an instruction's T-states, opcodes fetched, bytes, and what the R800 takes more
-//      than its accesses. TAKEN() is a Z80's branch.
+//      COST() has an instruction's T-states first. (The rest is for another processor.) TAKEN() is a branch.
 //
-#ifdef Z80_R800
 
-#define CODING          (0)                                                         // state : code
-#define READING         (1)
-#define WRITING         (2)
-#define BROKEN          (3)                                                         // The break has been counted already.
-#define INTERRUPT_NMI   (1)
-#define INTERRUPT_IM2   (10)
-#define INTERRUPT_IM1   (4)
-#define HALT_CYCLES     (1)
-#define BLOCK_SHIFT     (8)
-#define TAKEN(t)        ((void)0)
-#define REPEATED(t)     ((void)(t))
-#define R800CYC(n)      cycles += (n)
-#define COST(t,m1,bytes,extra)  cycles += (bytes) + (extra) + (bytes) * s->slow
-#define END_OF_INSTRUCTION()    { s->before = s->state;s->state = CODING; }
-
-INLINE void Z_ACCESS(Z80LOCAL *s,uint16_t a,int kind) {
-    const bool first = s->state != kind;
-    cycles += (s->state == CODING) ? 2 + s->back : first ? 2 : 1;
-    s->state = kind;
-    if (UNLIKELY(s->any)) {
-        const int extra = R800_EXTRA(a);
-        if (extra != 0) cycles += extra + (first ? 0 : 1);                          // (Each has its break.)
-    }
-}
-//
-//      A JP, JP (HL) or RST takes 1 more, then the code is somewhere else.
-//
-#define FARJUMP(a)      { cycles += 1 + (s->state == CODING ? s->back : 0);s->state = BROKEN;JUMP(a); }
-
-#else
-
-#define INTERRUPT_NMI   (12)
-#define INTERRUPT_IM2   (20)
-#define INTERRUPT_IM1   (14)
-#define HALT_CYCLES     (5)
+#define INTERRUPT_NMI   (11)
+#define INTERRUPT_IM2   (19)
+#define INTERRUPT_IM1   (13)
+#define HALT_CYCLES     (4)
 #define BLOCK_SHIFT     (13)
 #define TAKEN(t)        cycles += (t)
 #define REPEATED(t)     cycles += (t)
-#define R800CYC(n)      ((void)0)
-#define COST(t,m1,bytes,extra)  cycles += (t) + (m1)
+#define COST(t,m1,bytes,extra)  cycles += (t)
 #define END_OF_INSTRUCTION()    { }
 #define Z_ACCESS(s,a,kind)      { }
 #define FARJUMP(a)      JUMP(a)
 
-#endif
 
 // *******************************************************************************************
 //
@@ -262,13 +206,6 @@ INLINE void Z_JUMP(Z80LOCAL *s,uint16_t pc) {
     s->base = page - (pc & 0xE000);
     s->p = s->base + pc;s->start = s->p - (pc & (BLOCK_SIZE - 1));
     s->end = UNLIKELY(page == NULL) ? NULL : s->start + BLOCK_SIZE - LONGEST + 1;
-    #ifdef Z80_R800
-    s->slow = 0;s->back = 1;
-    if (UNLIKELY(s->any)) {
-        const int extra = R800_EXTRA(pc);
-        if (extra != 0) { s->slow = 1 + extra;s->back = 0; }
-    }
-    #endif
 }
 
 //
@@ -278,31 +215,6 @@ INLINE void Z_JUMP(Z80LOCAL *s,uint16_t pc) {
 typedef struct { const uint8_t *p,*base,*start;uint8_t opcode,copy[LONGEST * 2]; } Z80CAREFUL;
 static Z80CAREFUL z80Careful;
 
-#ifdef Z80_R800
-/**
- * @brief      How long an instruction is.
- */
-static int _Z80Length(const uint8_t *c) {
-    int op = c[0],prefix = 0;
-    if (op == 0xCB) return 2;
-    if (op == 0xED) return ((c[1] & 0xC7) == 0x43) ? 4 : 2;
-    if (op == 0xDD || op == 0xFD) {
-        op = c[1];prefix = 1;
-        if (op == 0xCB) return 4;
-        if ((op & 0xFE) == 0x34 || op == 0x36 || (op >= 0x40 && op < 0xC0 && ((op & 7) == 6 || (op & 0xF8) == 0x70) && op != 0x76)) prefix = 2;
-    }
-    if (op < 0x40) {
-        const int z = op & 7;
-        if (z == 6 || (z == 0 && op >= 0x10)) return prefix + 2;
-        if ((op & 0x0F) == 1 || (z == 2 && op >= 0x20)) return prefix + 3;
-        return prefix + 1;
-    }
-    if (op < 0xC0) return prefix + 1;
-    if ((op & 7) == 6 || op == 0xD3 || op == 0xDB) return prefix + 2;
-    if ((op & 7) == 2 || (op & 7) == 4 || op == 0xC3 || op == 0xCD) return prefix + 3;
-    return prefix + 1;
-}
-#endif
 
 /**
  * @return     The cycles that it takes more, for going into the next block.
@@ -318,48 +230,25 @@ static __attribute__((noinline)) int _Z80Careful(uint16_t pc,int before) {
     c->opcode = c->copy[0];
     c->base = (const uint8_t *)((uintptr_t)c->copy - pc);
     c->start = (const uint8_t *)((uintptr_t)c->copy + BLOCK_SIZE);                  // (Every jump is out of it.)
-    #ifdef Z80_R800
-    if (before == CODING && (pc & (BLOCK_SIZE - 1)) == 0) more = 1;                 // It has gone on into it.
-    if ((pc & (BLOCK_SIZE - 1)) + _Z80Length(c->copy) > BLOCK_SIZE) more++;         // It is in both.
-    #else
     (void)before;
-    #endif
     c->p = c->base + pc + 1;
     return more;
 }
-#ifdef Z80_R800
-#define CAREFUL(pc,op)  { const uint16_t _pc = (pc);if (Z80_CODE(_pc) != NULL && (_pc & (BLOCK_SIZE - 1)) <= BLOCK_SIZE - LONGEST) { \
-                              if (s->before == CODING && (_pc & (BLOCK_SIZE - 1)) == 0) cycles += s->back; \
-                              JUMP(_pc);op = *s->p++; \
-                          } else { cycles += _Z80Careful(_pc,s->before) * s->back;s->p = z80Careful.p;s->base = z80Careful.base; \
-                              s->start = z80Careful.start;s->end = NULL;op = z80Careful.opcode; } }
-#else
 #define CAREFUL(pc,op)  { const uint16_t _pc = (pc);if (Z80_CODE(_pc) != NULL && (_pc & (BLOCK_SIZE - 1)) <= BLOCK_SIZE - LONGEST) { \
                               JUMP(_pc);op = *s->p++; \
                           } else { _Z80Careful(_pc,0);s->p = z80Careful.p;s->base = z80Careful.base; \
                               s->start = z80Careful.start;s->end = NULL;op = z80Careful.opcode; } }
-#endif
 
 INLINE void Z_JUMPBY(Z80LOCAL *s,int d) {
     s->p += d;
     if (UNLIKELY((uintptr_t)(s->p - s->start) >= BLOCK_SIZE)) Z_JUMP(s,PC);
 }
 //
-//      A JR or DJNZ. The R800 takes 1 more, and there is a break if it is to another block, or ends one.
+//      A JR or DJNZ.
 //
 INLINE void Z_BRANCH(Z80LOCAL *s,int d) {
     s->p += d;
-    #ifdef Z80_R800
-    cycles += 1;
-    if (UNLIKELY((uintptr_t)(s->p - s->start) >= BLOCK_SIZE)) {
-        const uint16_t pc = PC,from = pc - d;
-        if ((from & 0xFF) == 0 || ((from ^ pc) & 0xFF00) != 0) cycles += s->back;
-        s->state = BROKEN;
-        Z_JUMP(s,pc);
-    }
-    #else
     if (UNLIKELY((uintptr_t)(s->p - s->start) >= BLOCK_SIZE)) Z_JUMP(s,PC);
-    #endif
 }
 INLINE uint8_t Z_IMM(Z80LOCAL *s) { return *s->p++; }
 INLINE uint16_t Z_IMM16(Z80LOCAL *s) { s->p += 2;return s->p[-2] | (s->p[-1] << 8); }
@@ -374,16 +263,10 @@ INLINE uint16_t Z_READ16(Z80LOCAL *s,uint16_t a) { uint8_t l = READ(a);return l 
 INLINE void Z_WRITE16(Z80LOCAL *s,uint16_t a,uint16_t d) { WRITE(a,d & 0xFF);WRITE((uint16_t)(a + 1),d >> 8); }
 
 //
-//      Every instruction that uses a port is 2 bytes. The R800 waits for an even cycle first.
+//      Ports
 //
-#ifdef Z80_R800
-#define BEFORE_PORT(p)  { const uint32_t _t = R800_NOW(cycles) + 2 + 2 * s->slow - (s->state != CODING ? s->back : 0); \
-                              cycles += 1 + (_t & 1);cycles += R800_PORT_WAIT(p,_t + 1 + (_t & 1));z80.elapsed = cycles; }
-#define AFTER_PORT()    { cycles += R800_IO_CYCLES;Z__Attention(s); }
-#else
 #define BEFORE_PORT(p)  { z80.elapsed = cycles; }
 #define AFTER_PORT()    { Z__Attention(s); }
-#endif
 INLINE uint8_t Z_INPORT(Z80LOCAL *s,uint16_t p) {
     BEFORE_PORT(p);
     uint8_t d = Z80_IN(p);
@@ -646,9 +529,6 @@ INLINE int _Z80Interrupt(Z80LOCAL *s) {
     z80.elapsed = cycles;
     if (!z80.nmi && (!z80.iff1 || z80.eiDelay)) return 0;
     const bool nmi = z80.nmi;
-    #ifdef Z80_R800
-    s->state = s->before;                                                           // (After data, there is no other break.)
-    #endif
     z80.nmi = z80.halted = z80.iff1 = false;
     s->r++;
     PUSH(PC);
@@ -675,9 +555,6 @@ int Z80_NAME(int cyclesWanted) {
     Z80LOCAL local = { .a = z80.af.b.h,.f = z80.af.b.l,.r = z80.r };
     Z80LOCAL *s = &local;
     uint16_t ea;
-    #ifdef Z80_R800
-    s->before = r800Before;
-    #endif
     JUMP(z80.pc);
     static const void *const labels[256] = {
         #include "../src/z80_labels.h"
@@ -686,13 +563,7 @@ int Z80_NAME(int cyclesWanted) {
     __asm__("" : "+r"(where));                                                      // (Kept in a register, not made each time.)
     while (cycles < cyclesWanted && !z80.stop) {
         z80.attention = false;
-        #ifdef Z80_R800
-        s->any = R800_ANY_EXTRA();
-        #endif
         JUMP(PC);                                                                   // (The memory may have changed.)
-        #ifdef Z80_R800
-        if ((PC & (BLOCK_SIZE - 1)) == 0) s->end = NULL;                            // (It may have gone on into this block.)
-        #endif
         if (z80.irq | z80.nmi) cycles += _Z80Interrupt(s);
         s->limit = cyclesWanted;
         if (z80.eiDelay) { z80.eiDelay = false;s->limit = 0; }                      // After EI : just one instruction
@@ -729,9 +600,6 @@ int Z80_NAME(int cyclesWanted) {
                     opcode = IMM();s->r++;
                     switch (opcode) {
                         #include "../src/z80_ed.h"
-                        #ifdef Z80_R800
-                        #include "r800_ed.h"                                        // MULUB, MULUW
-                        #endif
                         case 0xFE:                                                  // (The emulator's own)
                             z80.pc = PC;z80.af.b.h = A;z80.af.b.l = F;z80.elapsed = cycles;
                             Z80_TRAP();
@@ -770,9 +638,6 @@ int Z80_NAME(int cyclesWanted) {
         } while (cycles < s->limit);
         stopped: ;
     }
-    #ifdef Z80_R800
-    r800Before = s->before;
-    #endif
     z80.pc = PC;z80.af.b.h = A;z80.af.b.l = F;z80.r = s->r;
     z80.totalCycles += cycles;
     return cycles;
@@ -882,7 +747,6 @@ int Z80_NAME(int cyclesWanted) {
 #undef BLOCK_SHIFT
 #undef TAKEN
 #undef REPEATED
-#undef R800CYC
 #undef COST
 #undef END_OF_INSTRUCTION
 #undef FARJUMP

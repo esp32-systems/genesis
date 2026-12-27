@@ -36,6 +36,8 @@ typedef struct _CPU68KState {
     uint32_t intMask;                                                               // Interrupt mask, 0-7
     uint32_t ir;                                                                    // The opcode running (or last run)
     uint32_t irqLevel;                                                              // Interrupt level asserted, 0-7
+    uint32_t lateLevel;                                                             // One asserted by the instruction itself (CPUSetIRQLate())
+    bool lateWaits;                                                                 // and the next hasn't been run yet
     bool nmiTaken;                                                                  // Level 7 taken : not again until it drops
     bool stopped;                                                                   // STOP : waiting for an interrupt
     bool halted;                                                                    // Double fault : stopped until reset
@@ -69,6 +71,7 @@ uint32_t CPUGetSSP(void);                                                       
 uint32_t CPUGetUSP(void);
 void CPUSetStackPointers(uint32_t usp,uint32_t ssp);                                // Both, A7 is the one S selects.
 void CPUSetIRQ(int level);                                                          // Interrupt level asserted, 0 (none) to 7
+void CPUSetIRQLate(int level);                                                      // The same, but it is taken after one more instruction
 void CPUStopExecution(void);                                                        // End CPUExecute() after this instruction.
 
 //

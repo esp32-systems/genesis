@@ -12,7 +12,7 @@
 #pragma once
 
 #include "common_module.h"                                                          // Hardware & logging
-#include "tms9900_module.h"                                                         // The TMS9900
+#include "genesis_module.h"                                                         // The machine
 #include "display_module.h"                                                         // HDMI display
 #include "usb_module.h"                                                             // USB devices
 #include "keyboard_module.h"                                                        // Keyboard

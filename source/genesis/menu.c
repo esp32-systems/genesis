@@ -2,8 +2,8 @@
 // *******************************************************************************************
 //
 //      Name :      menu.c
-//      Purpose :   The menu : cartridges, disks, tapes, and the settings.
-//      Date :      26th December 2026
+//      Purpose :   The menu : restarting, cartridges, and the settings.
+//      Date :      27th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
@@ -27,7 +27,7 @@
 #include <strings.h>
 #include "menu.h"
 #include "input.h"
-#include "ti4_module.h"
+#include "genesis_module.h"
 #include "display_module.h"
 #include "sound_module.h"
 #include "storage_module.h"
@@ -36,7 +36,7 @@
 #define COLUMNS         (40)                                                        // Characters across
 #define ROWS            (28)                                                        // and down
 #define FIRST_ROW       (2)                                                         // Of the items
-#define VALUE_COLUMN    (24)                                                        // Where their values are
+#define VALUE_COLUMN    (22)                                                        // Where their values are
 #define LIST_ROWS       (ROWS - FIRST_ROW - 3)                                      // Of the list of files
 #define MAX_ENTRIES     (512)
 #define SCALE           (3)                                                         // Pixel size
@@ -46,6 +46,7 @@
 #define BOX_HEIGHT      ((ROWS + 2) * CELL_HEIGHT)
 #define BOX_X           ((DSP_WIDTH - BOX_WIDTH) / 2)
 #define BOX_Y           ((DSP_HEIGHT - BOX_HEIGHT) / 2)
+#define ROMS            "/roms/genesis"                                             // Where cartridges are
 #define KEYS            (16)                                                        // In the queue, a power of 2
 
 #define COLOUR_BORDER   (0x404040)
@@ -73,9 +74,7 @@ static bool wasPaused = false;                                                  
 static int selected = 0;
 static uint8_t keyQueue[KEYS];                                                      // From the keyboard's handler
 static uint32_t keysIn = 0,keysOut = 0;
-enum { FOR_CARTRIDGE,FOR_TAPE,FOR_DISK };                                          // And the drive is added
 static bool browsing = false;                                                       // Choosing a file
-static int kind = 0;                                                                // Of this sort
 static ENTRY *entries = NULL;                                                       // What is in the directory
 static int entryCount,entry,top;                                                    // How many, the one chosen, the first shown
 static char directory[FS_MAXFILENAMESIZE+1] = "";                                   // Where it is looking
@@ -85,7 +84,6 @@ static char shown[ROWS][COLUMNS];                                               
 static bool shownLit[ROWS];                                                         // and the row that is chosen
 static bool drawBox = true;                                                         // None of it is
 
-static void _Open(void);
 static void _Close(void);
 
 // *******************************************************************************************
@@ -101,37 +99,16 @@ static void _Say(const char *format,...) {
     va_end(args);
 }
 
-static void _Reset(void) { _Close();INPRestart(); }
+static void _Reset(void) { _Close();MCHReset(); }
 
 static const char *_Last(const char *name) {                                        // Without its directory
     const char *slash = strrchr(name,'/');
     return (slash == NULL || slash[1] == '\0') ? name : slash + 1;
 }
 
-static void _File(const char *where,char *buffer,int size) { snprintf(buffer,size,"%s",where[0] ? _Last(where) : "Empty"); }
-static void _Tape(char *buffer,int size) { _File(TAPWhere(),buffer,size); }
-static void _Position(char *buffer,int size) { snprintf(buffer,size,"%d%%%s",TAPPosition(),TAPIsTurning() ? ", turning" : ""); }
-static void _Rewind(void) { TAPRewind();_Say("It is at the start"); }
-static void _Fast(char *buffer,int size) { snprintf(buffer,size,"%s",DSKGetFast() ? "Fast" : "Real"); }
-static void _ChangeFast(int direction) { DSKSetFast(!DSKGetFast());TAPSetFast(DSKGetFast()); }
-static void _Cartridge(char *buffer,int size) { _File(CRTWhere(),buffer,size); }
-
-static void _Drive(int drive,char *buffer,int size) {
-    const DISK *d = DSKGet(drive);
-    _File(d->name,buffer,size);
-    if (d->isDirectory && (int)strlen(buffer) < size - 1) strcat(buffer,"/");
-}
-static void _Drive1(char *buffer,int size) { _Drive(0,buffer,size); }
-static void _Drive2(char *buffer,int size) { _Drive(1,buffer,size); }
-static void _Drive3(char *buffer,int size) { _Drive(2,buffer,size); }
-
-static void _Controller(char *buffer,int size) {
-    static const char *names[DISK_CONTROLLERS] = { "None","TI's","Its own" };
-    snprintf(buffer,size,"%s",names[CRDGetController()]);
-}
-static void _ChangeController(int direction) {
-    CRDSetController((CRDGetController() + direction + DISK_CONTROLLERS) % DISK_CONTROLLERS);
-    _Say((CRDController() != CRDGetController()) ? "TI's ROM isn't there, so it has its own" : "Restart it now");
+static void _Cartridge(char *buffer,int size) {
+    const char *where = CARWhere();
+    snprintf(buffer,size,"%s",where[0] ? _Last(where) : "None");
 }
 
 static void _Speed(char *buffer,int size) {
@@ -144,63 +121,47 @@ static void _ChangeSpeed(int direction) { MCHSetSpeed(MCHGetSpeed() == 1 ? 0 : 1
 static void _Volume(char *buffer,int size) { snprintf(buffer,size,"%d%%",SETGetVolume()); }
 static void _ChangeVolume(int direction) { SETSetVolume((SETGetVolume() / 10 * 10 + direction * 10 + 110) % 110); }
 
-static void _Turbo(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetTurbo() ? "Turbo" : "Real"); }
+static void _Turbo(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetTurbo() ? "Faster" : "As it was"); }
 static void _ChangeTurbo(int direction) { MCHSetTurbo(!MCHGetTurbo()); }
 
-static void _Arrows(char *buffer,int size) { snprintf(buffer,size,"%s",KEYGetArrows() ? "Joystick 1" : "The TI's"); }
-static void _ChangeArrows(int direction) { KEYSetArrows(!KEYGetArrows()); }
-static void _RAM(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetRAM() ? "In" : "Out"); }
-static void _ChangeRAM(int direction) { MCHSetRAM(!MCHGetRAM());_Say("Restart it now"); }
-static void _Speech(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetSpeech() ? "In" : "Out"); }
-static void _ChangeSpeech(int direction) { MCHSetSpeech(!MCHGetSpeech());if (machineROMs.speech == NULL) _Say("Its ROMs aren't there"); }
-static void _Model(char *buffer,int size) { snprintf(buffer,size,"%s",(MCHGetModel() == MODEL_QI) ? "V2.2, 1983" : "1981"); }
-static void _ChangeModel(int direction) {
-    MCHSetModel((MCHGetModel() + 1) % MODELS);
-    _Say((machineROMs.grom[MCHGetModel()][0] == NULL) ? "Its GROM isn't there" : "Restart it now");
-}
-static void _Chip(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGet50Hz() ? "TMS9929A, 50Hz" : "TMS9918A, 60Hz"); }
-static void _ChangeChip(int direction) { MCHSet50Hz(!MCHGet50Hz()); }
-static void _NewDisk(void) {
-    char name[FS_MAXFILENAMESIZE+1];
-    if (!STGIsAvailable() || !DSKNew(0,name,sizeof(name))) { _Say("It can't be made");return; }
-    settingsChanged = true;_Say("%s is made, and is in",name);
-}
-static void _NewTape(void) {
-    char name[FS_MAXFILENAMESIZE+1];
-    if (!STGIsAvailable() || !TAPNew(name,sizeof(name))) { _Say("It can't be made");return; }
-    settingsChanged = true;_Say("%s is made, and is in",name);
-}
+static const char *const regions[REGIONS] = { "Automatic","USA, 60Hz","Europe, 50Hz","Japan, 60Hz" };
+static void _Region(char *buffer,int size) { snprintf(buffer,size,"%s",regions[MCHGetRegion()]); }
+static void _ChangeRegion(int direction) { MCHSetRegion((MCHGetRegion() + direction + REGIONS) % REGIONS);_Say("It is that when it is next restarted"); }
 
-static void _Browse(int which);
-static void _BrowseTape(void) { _Browse(FOR_TAPE); }
-static void _BrowseCartridge(void) { _Browse(FOR_CARTRIDGE); }
-static void _BrowseDisk1(void) { _Browse(FOR_DISK); }
-static void _BrowseDisk2(void) { _Browse(FOR_DISK + 1); }
-static void _BrowseDisk3(void) { _Browse(FOR_DISK + 2); }
+static void _Keys(char *buffer,int size) { snprintf(buffer,size,"%s",PADKeysName(PADGetKeys())); }
+static void _ChangeKeys(int direction) { PADSetKeys((PADGetKeys() + direction + PAD_LAYOUTS) % PAD_LAYOUTS); }
+static void _Port1(char *buffer,int size) { snprintf(buffer,size,"%s",PADDeviceName(PADGetDevice(0))); }
+static void _ChangePort1(int direction) { PADSetDevice(0,(PADGetDevice(0) + direction + DEVICES) % DEVICES); }
+static void _Port2(char *buffer,int size) { snprintf(buffer,size,"%s",PADDeviceName(PADGetDevice(1))); }
+static void _ChangePort2(int direction) { PADSetDevice(1,(PADGetDevice(1) + direction + DEVICES) % DEVICES); }
+
+static void _Shape(char *buffer,int size) { snprintf(buffer,size,"%s",VIDShapeName(VIDGetShape())); }
+static void _ChangeShape(int direction) { VIDSetShape((VIDGetShape() + direction + VID_SHAPES) % VID_SHAPES);drawBox = true; }
+static void _FM(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetFM() ? "Yes" : "No"); }
+static void _ChangeFM(int direction) { MCHSetFM(!MCHGetFM());_Say("Restart the game to hear the difference"); }
+
+static void _Pause(void) { _Close();if (mch.machine == MACHINE_SMS) MCHPauseButton(); }
+
+static void _Browse(void);
 
 static const ITEM items[] = {
-    { "Restart",NULL,NULL,_Reset },
-    { "Cartridge",_Cartridge,NULL,_BrowseCartridge },
+    { "Cartridge",_Cartridge,NULL,_Browse },
+    { "Turn it off and on",NULL,NULL,_Reset },
     { NULL,NULL,NULL,NULL },
-    { "Drive 1",_Drive1,NULL,_BrowseDisk1 },
-    { "Drive 2",_Drive2,NULL,_BrowseDisk2 },
-    { "Drive 3",_Drive3,NULL,_BrowseDisk3 },
-    { "New disk, in drive 1",NULL,NULL,_NewDisk },
-    { "Disk controller",_Controller,_ChangeController,NULL },
+    { "Where it is from",_Region,_ChangeRegion,NULL },
+    { "Pixels",_Shape,_ChangeShape,NULL },
     { NULL,NULL,NULL,NULL },
-    { "Tape",_Tape,NULL,_BrowseTape },
-    { "Rewind it",_Position,NULL,_Rewind },
-    { "New tape, to save on",NULL,NULL,_NewTape },
-    { NULL,NULL,NULL,NULL },
-    { "Console",_Model,_ChangeModel,NULL },
-    { "32K of memory",_RAM,_ChangeRAM,NULL },
-    { "Speech synthesizer",_Speech,_ChangeSpeech,NULL },
-    { "Video chip",_Chip,_ChangeChip,NULL },
-    { "CPU",_Turbo,_ChangeTurbo,NULL },
-    { "Speed",_Speed,_ChangeSpeed,NULL },
-    { "Disks and tapes",_Fast,_ChangeFast,NULL },
-    { "Arrow keys",_Arrows,_ChangeArrows,NULL },
+    { "Keys",_Keys,_ChangeKeys,NULL },
     { "Volume",_Volume,_ChangeVolume,NULL },
+    { "Speed",_Speed,_ChangeSpeed,NULL },
+    { NULL,NULL,NULL,NULL },
+    { "Genesis : socket 1",_Port1,_ChangePort1,NULL },
+    { "Genesis : socket 2",_Port2,_ChangePort2,NULL },
+    { "Genesis : 68000",_Turbo,_ChangeTurbo,NULL },
+    { NULL,NULL,NULL,NULL },
+    { "Master System : Pause",NULL,NULL,_Pause },
+    { "Master System : FM",_FM,_ChangeFM,NULL },
+    { NULL,NULL,NULL,NULL },
     { "Close",NULL,NULL,_Close }
 };
 
@@ -213,23 +174,14 @@ static const ITEM items[] = {
 // *******************************************************************************************
 
 //
-//      It lists the directories, the files that suit, and "(none)". A directory can be a disk. Only a cartridge restarts the machine.
+//      It lists the directories, the cartridges, and "(none)", which takes out the one that is in.
 //
 #define NOTHING_IN      "(none)"
-#define THIS_ONE        "(this directory)"
 
 static int _Compare(const void *a,const void *b) {
     const ENTRY *ea = a,*eb = b;
     if (ea->isDirectory != eb->isDirectory) return ea->isDirectory ? -1 : 1;
     return strcasecmp(ea->name,eb->name);
-}
-
-static bool _IsWanted(const char *name) {
-    const char *type = strrchr(name,'.');
-    if (kind == FOR_CARTRIDGE) return CRFIsCartridge(name);
-    if (type == NULL) return false;
-    if (kind == FOR_TAPE) return strcasecmp(type,".wav") == 0;
-    return strcasecmp(type,".dsk") == 0 || strcasecmp(type,".zip") == 0;
 }
 
 static void _AddEntry(const char *name,bool isDirectory) {
@@ -240,7 +192,6 @@ static void _AddEntry(const char *name,bool isDirectory) {
 static void _ReadDirectory(void) {
     entryCount = entry = top = 0;
     _AddEntry(NOTHING_IN,false);
-    if (kind >= FOR_DISK && strcmp(directory,"/") != 0) _AddEntry(THIS_ONE,false);
     if (strcmp(directory,"/") != 0) _AddEntry("..",true);
     int first = entryCount;
     int32_t h = FSOpenDirectory(directory);
@@ -249,21 +200,20 @@ static void _ReadDirectory(void) {
     int32_t e;
     while (entryCount < MAX_ENTRIES && ((e = FSReadDirectory(h,&info)) == 0 || e == FSERR_BADNAME)) {
         if (e != 0 || info.name[0] == '.' || info.isHidden) continue;
-        if (info.isDirectory || _IsWanted(info.name)) _AddEntry(info.name,info.isDirectory);
+        if (info.isDirectory || CARIsCartridge(info.name)) _AddEntry(info.name,info.isDirectory);
     }
     FSCloseDirectory(h);
     qsort(entries + first,entryCount - first,sizeof(ENTRY),_Compare);
 }
 
-static const char *_What(void) { return (kind == FOR_CARTRIDGE) ? CRTWhere() : (kind == FOR_TAPE) ? TAPWhere() : DSKGet(kind - FOR_DISK)->name; }
-
-static void _Browse(int which) {
+static void _Browse(void) {
     if (!STGIsAvailable()) { _Say("There is no storage");return; }
     if (entries == NULL) entries = malloc(sizeof(ENTRY) * MAX_ENTRIES);
     if (entries == NULL) { _Say("There is no memory for it");return; }
-    kind = which;
-    const char *last = _What();
-    snprintf(directory,sizeof(directory),"%s",(last[0] == '/') ? last : "/");       // It starts where the last one is.
+    const char *last = CARWhere();
+    snprintf(directory,sizeof(directory),"%s",(last[0] == '/') ? last : ROMS "/");  // It starts where the last one is,
+    const int32_t h = (last[0] == '/') ? -1 : FSOpenDirectory(ROMS);                // or where they are kept.
+    if (h >= 0) FSCloseDirectory(h); else if (last[0] != '/') strcpy(directory,"/");
     char *slash = strrchr(directory,'/');
     slash[(slash == directory) ? 1 : 0] = '\0';
     browsing = true;
@@ -289,15 +239,9 @@ static void _ChooseEntry(void) {
     strcat(name,e->name);
     if (e->isDirectory) { strcpy(directory,name);_ReadDirectory();return; }         // Into one
     if (strcmp(e->name,NOTHING_IN) == 0) name[0] = '\0';
-    if (strcmp(e->name,THIS_ONE) == 0) strcpy(name,directory);
-    if (kind == FOR_CARTRIDGE) {
-        if (!INPStart(name)) { _Say("It can't be used");return; }
-        settingsChanged = true;_Close();
-        return;
-    }
-    if (kind == FOR_TAPE ? !TAPInsert(name) : !DSKInsert(kind - FOR_DISK,name)) { _Say("It can't be used");return; }
-    settingsChanged = true;browsing = false;
-    if (kind >= FOR_DISK && DSKGet(kind - FOR_DISK)->leftOut > 0) _Say("%d of its files don't fit on a disk",DSKGet(kind - FOR_DISK)->leftOut);
+    if (!INPStartFile(name)) { _Say("%s",CARProblem());return; }
+    settingsChanged = true;
+    if (name[0] == '\0') browsing = false; else _Close();
 }
 
 // *******************************************************************************************
@@ -330,7 +274,7 @@ static void _DrawCharacter(uint8_t *fb,int column,int row,uint8_t c,uint32_t ink
  * @brief      Work out what is shown, and draw it.
  */
 static void _Draw(void) {
-    const char *title = !browsing ? "TI-99/4A" : (kind == FOR_CARTRIDGE) ? "Cartridge" : (kind == FOR_TAPE) ? "Tape" : "Disk";
+    const char *title = browsing ? "Cartridge" : MCHName();
     memset(text,' ',sizeof(text));
     for (int row = 0;row < ROWS;row++) text[row][COLUMNS] = '\0';
     _Print(0,(COLUMNS - (int)strlen(title)) / 2,title);
@@ -405,6 +349,13 @@ static void _Close(void) {
     }
     MCHDrawNextFrame();                                                            // (All of it)
 }
+
+void MENClose(void) { _Close(); }
+
+/**
+ * @brief      Open it at the list of cartridges, as there isn't one in.
+ */
+void MENChooseCartridge(void) { _Open();_Browse(); }
 
 /**
  * @brief      A key, when the list of files is shown.

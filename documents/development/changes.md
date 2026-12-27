@@ -1,0 +1,6 @@
+# Changes
+
+## 27th December 2026 : version 1.0
+
+- **The first version** : the Genesis, Master System, Game Gear and SG-1000, with pads, the mouse, the light gun, what cartridges save, a menu, and a debugger for each processor.
+- It has been on the board. Put right after that : changing the cartridge, the road in OutRun and Super Hang-On, Sonic 2 for two, and the sound of Thunder Force IV.

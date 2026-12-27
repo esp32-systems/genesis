@@ -15,7 +15,7 @@
 #
 # *******************************************************************************************
 
-set(LIBRARY_PARTS common display usb keyboard hid sound storage roms archive network tms9900 tms9901 tms9918 sn76496 tms5220 fd1771 genesis control)
+set(LIBRARY_PARTS common display usb keyboard hid sound storage network cpu68k z80 segavdp sn76489 ym2612 ym2413 archive genesis control)
 
 set(LIBRARY_SOURCES "")
 set(LIBRARY_INCLUDES include)
@@ -26,15 +26,15 @@ foreach(part ${LIBRARY_PARTS})
 endforeach()
 
 #
-#       The CPU debugger (Scroll Lock), only in applications that ask for it : CPU_DEBUGGER = 1 in the
+#       The CPU debuggers (Scroll Lock) : the 68000's, and the Z80's for the Master System. Only in applications that ask for it : CPU_DEBUGGER = 1 in the
 #       application's Makefile, which board.make passes in the environment.
 #
 set(CPU_DEBUGGER "$ENV{CPU_DEBUGGER}")
 if (CPU_DEBUGGER STREQUAL "ON")
-    file(GLOB debugger_sources ${CMAKE_CURRENT_LIST_DIR}/tms9900/debugger/*.c)
+    file(GLOB debugger_sources ${CMAKE_CURRENT_LIST_DIR}/cpu68k/debugger/*.c ${CMAKE_CURRENT_LIST_DIR}/z80/debugger/*.c)
     list(APPEND LIBRARY_SOURCES ${debugger_sources})
 endif()
-list(APPEND LIBRARY_INCLUDES tms9900/debugger)
+list(APPEND LIBRARY_INCLUDES cpu68k/debugger z80/debugger)
 
 #
 #       TinyUSB (the USB host : ESP-IDF's own cannot reach low speed devices through the
@@ -63,6 +63,13 @@ idf_component_register(
     LDFRAGMENTS linker.lf                                                           # (See there : the CPU clock switch.)
     REQUIRES pthread lwip esp_eth esp_netif esp_event esp_http_client mbedtls esp_timer esp_driver_usb_serial_jtag esp_driver_i2c esp_driver_gpio esp_lcd esp_hw_support esp_mm heap usb esp_driver_i2s esp_driver_gptimer esp_codec_dev fatfs sdmmc esp_driver_sdmmc esp_driver_ppa
 )
+
+#
+#       ESP-IDF turns jump tables off, as they are in flash. These files have the processors, whose tables are in internal RAM (linker.lf) :
+#       without one, choosing an instruction is a chain of compares.
+#
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/genesis/src/gen_memory.c ${CMAKE_CURRENT_LIST_DIR}/genesis/src/gen_z80.c
+    PROPERTIES COMPILE_OPTIONS "-fjump-tables;-ftree-switch-conversion")
 
 target_compile_definitions(${COMPONENT_LIB} PUBLIC DEBUG)
 if (CPU_DEBUGGER STREQUAL "ON")

@@ -1,7 +1,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Name :      screen.c
+//      Name :      z80_screen.c
 //      Purpose :   Z80 debugger screen, as a grid of characters.
 //      Date :      12th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
@@ -17,9 +17,9 @@
 //                                      I, R and IM
 //          Rows 0-7, columns 35-37     Flags S Z Y H X P N C, one a line
 //          Rows 9-11, columns 34-39    Interrupts (IFF1, halted), the breakpoint
-//          Rows 13-15                  The machine's lines (the banks, the video's
-//                                      control, the line), cycles
-//          Row 16                      The page the memory is, if it isn't what the Z80 sees
+//          Rows 13-15                  The machine's lines 0 and 1 (the banks, the line), and
+//                                      cycles. Its lines 2 and 3 are at the right of rows 12 and 8
+//          Row 16                      Which memory it is, if it isn't what the Z80 sees
 //          Rows 17-24                  Memory from the data address
 //
 
@@ -36,11 +36,11 @@
 #define MEMORY_WIDTH    (38)
 #define LEFT_MARGIN     (1)
 
-DBGCELL dbgGrid[GRID_HEIGHT][GRID_WIDTH];
-uint8_t dbgRowShift[GRID_HEIGHT];
-static DBGCELL work[GRID_HEIGHT][GRID_WIDTH];
+ZDBCELL zdbGrid[GRID_HEIGHT][GRID_WIDTH];
+uint8_t zdbRowShift[GRID_HEIGHT];
+static ZDBCELL work[GRID_HEIGHT][GRID_WIDTH];
 static uint8_t workShift[GRID_HEIGHT];
-const uint16_t dbgColours[5] = { 0x004,0x0F0,0x0FF,0xFF0,0xF00 };
+const uint16_t zdbColours[5] = { 0x004,0x0F0,0x0FF,0xFF0,0xF00 };
 
 static __attribute__((noinline)) void _Text(int col,int row,const char *text,int colour,int background) {
     for (col += LEFT_MARGIN;*text != '\0' && col < GRID_WIDTH - LEFT_MARGIN;text++,col++) {
@@ -70,9 +70,32 @@ static void _LowerCase(char *s) {
 }
 
 /**
+ * @brief      A line of the machine's own : names and values in turn, with a tab between each, "LN\t123\tBK\t4". They go under
+ *             the registers, the names and values each in their own columns.
+ *
+ * @param[in]  row     Where
+ * @param[in]  first   0, or 2 to start in the right hand pair of columns
+ * @param[in]  end     The column to stop before
+ */
+static void _Fields(int row,int first,int end,const char *text) {
+    static const uint8_t columns[5] = { 23,27,33,36,40 };                           // Name, value, name, value
+    for (int i = first;i < 4;i++) {
+        const char *tab = strchr(text,'\t');
+        int length = (tab != NULL) ? (int)(tab - text) : (int)strlen(text),room = ((tab != NULL) ? columns[i + 1] : end) - columns[i];
+        char part[20];
+        if (tab != NULL && (i & 1)) room--;                                         // (A space before the next name)
+        if (columns[i] + room > end) room = end - columns[i];
+        if (length > room) length = room;
+        if (length > 0) { memcpy(part,text,length);part[length] = '\0';_Text(columns[i],row,part,(i & 1) ? DBG_DATA : DBG_ADDRESS,DBG_BACKGROUND); }
+        if (tab == NULL) return;
+        text = tab + 1;
+    }
+}
+
+/**
  * @brief      Fill the grid with the debugger screen.
  */
-void DBGDrawScreen(void) {
+void ZDBDrawScreen(void) {
     for (int row = 0;row < GRID_HEIGHT;row++) {
         workShift[row] = 0;
         for (int col = 0;col < GRID_WIDTH;col++) {
@@ -81,11 +104,11 @@ void DBGDrawScreen(void) {
         }
     }
     char buffer[48];
-    uint16_t a = dbg.codeAddress;                                                   // Disassembly
+    uint16_t a = zdb.codeAddress;                                                   // Disassembly
     for (int row = 0;row < CODE_LINES;row++) {
         bool isPC = (a == z80.pc);
-        _Hex(0,row,a,4,isPC ? DBG_HIGHLIGHT : DBG_ADDRESS,(a == dbg.breakpoint) ? DBG_BREAKPOINT : DBG_BACKGROUND);
-        int size = Z80Disassemble(a,buffer,dbgPeek);
+        _Hex(0,row,a,4,isPC ? DBG_HIGHLIGHT : DBG_ADDRESS,(a == zdb.breakpoint) ? DBG_BREAKPOINT : DBG_BACKGROUND);
+        int size = Z80Disassemble(a,buffer,zdbPeek);
         _LowerCase(buffer);
         buffer[17] = '\0';
         _Text(5,row,buffer,isPC ? DBG_HIGHLIGHT : DBG_DATA,DBG_BACKGROUND);
@@ -114,30 +137,31 @@ void DBGDrawScreen(void) {
     _Text(33,10,z80.iff1 ? "EI" : "DI",DBG_DATA,DBG_BACKGROUND);
     if (z80.halted) _Text(36,10,"HLT",DBG_HIGHLIGHT,DBG_BACKGROUND);
     _Text(33,11,"BP",DBG_ADDRESS,DBG_BACKGROUND);
-    if (dbg.breakpoint >= 0) _Hex(36,11,dbg.breakpoint,4,DBG_DATA,DBG_BACKGROUND);
+    if (zdb.breakpoint >= 0) _Hex(36,11,zdb.breakpoint,4,DBG_DATA,DBG_BACKGROUND);
     else _Text(36,11,"----",DBG_DATA,DBG_BACKGROUND);
 
-    if (dbgInfo != NULL) {                                                          // The machine's own lines
-        for (int i = 0;i < 2;i++) {
+    if (zdbInfo != NULL) {                                                          // The machine's own lines
+        static const uint8_t rows[4] = { 13,14,12,8 };                              // The last two only have a name and a value
+        for (int i = 0;i < 4;i++) {
             buffer[0] = '\0';
-            dbgInfo(i,buffer);
-            buffer[17] = '\0';
-            _Text(23,13 + i,buffer,DBG_DATA,DBG_BACKGROUND);
+            zdbInfo(i,buffer);
+            _Fields(rows[i],(i < 2) ? 0 : 2,40,buffer);
         }
     }
-    _Text(23,15,"CY",DBG_ADDRESS,DBG_BACKGROUND);
-    _Hex(27,15,(uint32_t)z80.totalCycles,8,DBG_DATA,DBG_BACKGROUND);
+    _Text(23,15,"CY",DBG_ADDRESS,DBG_BACKGROUND);                                   // Cycles in this frame, in decimal
+    snprintf(buffer,sizeof(buffer),"%u",(unsigned)(z80.totalCycles - zdb.frameStart));
+    _Text(27,15,buffer,DBG_DATA,DBG_BACKGROUND);
 
-    if (dbg.page >= 0) {                                                            // Which page the memory is
-        snprintf(buffer,sizeof(buffer),"Page %d",dbg.page);
+    if (zdb.page >= 0) {                                                            // Which page the memory is
+        zdbPageName(zdb.page,buffer);
         _Text(0,CODE_LINES,buffer,DBG_HIGHLIGHT,DBG_BACKGROUND);
     }
-    a = dbg.dataAddress;                                                            // Memory, centred.
+    a = zdb.dataAddress;                                                            // Memory, centred.
     for (int row = CODE_LINES+1;row < CODE_LINES+1+MEMORY_LINES;row++) {
         workShift[row] = (GRID_WIDTH - 2 * LEFT_MARGIN - MEMORY_WIDTH) * CELL_WIDTH / 2;
         _Hex(0,row,a,4,DBG_ADDRESS,DBG_BACKGROUND);
         for (int col = 0;col < 8;col++) {
-            uint8_t c = DBGReadData(a);
+            uint8_t c = ZDBReadData(a);
             _Hex(5+col*3,row,c,2,DBG_DATA,DBG_BACKGROUND);
             char ch[2] = { (char)((c >= 0x20 && c < 0x7F) ? c : '.'),'\0' };
             _Text(30+col,row,ch,DBG_DATA,DBG_BACKGROUND);
@@ -146,10 +170,10 @@ void DBGDrawScreen(void) {
     }
 
     for (int row = 0;row < GRID_HEIGHT;row++) {                                     // Copy the changes to the screen.
-        dbgRowShift[row] = workShift[row];
+        zdbRowShift[row] = workShift[row];
         for (int col = 0;col < GRID_WIDTH;col++) {
-            if (work[row][col].character != dbgGrid[row][col].character ||
-                        work[row][col].colours != dbgGrid[row][col].colours) dbgGrid[row][col] = work[row][col];
+            if (work[row][col].character != zdbGrid[row][col].character ||
+                        work[row][col].colours != zdbGrid[row][col].colours) zdbGrid[row][col] = work[row][col];
         }
     }
 }

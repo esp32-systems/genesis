@@ -1,7 +1,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Name :      platform.c
+//      Name :      z80_platform.c
 //      Purpose :   Z80 debugger : the screen and sound, on the board and in the runtime.
 //      Date :      12th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
@@ -35,16 +35,16 @@
 
 static bool onDisplay = false;                                                      // The grid is drawn on the display.
 static uint8_t *saved = NULL;                                                       // What was under it.
-static DBGCELL painted[GRID_HEIGHT][GRID_WIDTH];                                    // What is drawn there.
+static ZDBCELL painted[GRID_HEIGHT][GRID_WIDTH];                                    // What is drawn there.
 static uint8_t paintedShift[GRID_HEIGHT];
 static uint8_t colourBytes[5][3];                                                   // Colours, as the frame buffer's bytes.
 
 /**
  * @brief      Set up the colours.
  */
-void DBGPlatformStart(void) {
+void ZDBPlatformStart(void) {
     for (int i = 0;i < 5;i++) {                                                     // 0xRGB -> blue, green, red bytes.
-        int c = dbgColours[i];
+        int c = zdbColours[i];
         colourBytes[i][0] = (c & 15) * 17;
         colourBytes[i][1] = ((c >> 4) & 15) * 17;
         colourBytes[i][2] = ((c >> 8) & 15) * 17;
@@ -54,7 +54,7 @@ void DBGPlatformStart(void) {
 /**
  * @brief      Sound on (running) or off (stopped) : the sound stops with the CPU.
  */
-void DBGPlatformSound(bool on) {
+void ZDBPlatformSound(bool on) {
     SNDMute(!on);
 }
 
@@ -78,11 +78,11 @@ static void DrawRow(uint8_t *fb,int row) {
     int y = Y_ORIGIN + row * CELL_HEIGHT * SCALE;
     Fill(fb,X_ORIGIN,y,AREA_WIDTH,CELL_HEIGHT * SCALE,DBG_BACKGROUND);
     for (int col = 0;col < GRID_WIDTH;col++) {
-        DBGCELL *cell = &dbgGrid[row][col];
-        int x = X_ORIGIN + (col * CELL_WIDTH + dbgRowShift[row]) * SCALE;
+        ZDBCELL *cell = &zdbGrid[row][col];
+        int x = X_ORIGIN + (col * CELL_WIDTH + zdbRowShift[row]) * SCALE;
         if (x + CELL_WIDTH * SCALE > X_ORIGIN + AREA_WIDTH) continue;               // (Shifted off the edge.)
         if ((cell->colours & 15) != DBG_BACKGROUND) Fill(fb,x,y,CELL_WIDTH * SCALE,CELL_HEIGHT * SCALE,cell->colours & 15);
-        const uint8_t *glyph = debuggerFont + (cell->character - 0x20) * 5;
+        const uint8_t *glyph = commonFont + (cell->character - 0x20) * 5;
         for (int column = 0;column < 5;column++) {                                  // Each column, runs of set pixels.
             uint8_t bits = glyph[column];
             for (int line = 0;line < 7;) {
@@ -115,10 +115,10 @@ static void SaveRestore(uint8_t *fb,bool save) {
  * @brief      Show the grid on the display if the debugger is showing (drawing the rows
  *             that have changed), or put back what was there if it is not.
  */
-void DBGPlatformShow(void) {
+void ZDBPlatformShow(void) {
     uint8_t *fb = DSPGetFrameBuffer();
     if (fb == NULL) return;
-    if (!dbg.showing) {                                                             // Gone : what was there, back.
+    if (!zdb.showing) {                                                             // Gone : what was there, back.
         if (onDisplay) {
             SaveRestore(fb,false);
             DSPFlush(BOX_TOP,BOX_HEIGHT);
@@ -136,12 +136,12 @@ void DBGPlatformShow(void) {
     }
     int first = -1,last = -1;
     for (int row = 0;row < GRID_HEIGHT;row++) {
-        bool changed = all || paintedShift[row] != dbgRowShift[row] ||
-                       memcmp(painted[row],dbgGrid[row],sizeof(painted[row])) != 0;
+        bool changed = all || paintedShift[row] != zdbRowShift[row] ||
+                       memcmp(painted[row],zdbGrid[row],sizeof(painted[row])) != 0;
         if (changed) {
             DrawRow(fb,row);
-            memcpy(painted[row],dbgGrid[row],sizeof(painted[row]));
-            paintedShift[row] = dbgRowShift[row];
+            memcpy(painted[row],zdbGrid[row],sizeof(painted[row]));
+            paintedShift[row] = zdbRowShift[row];
             if (first < 0) first = row;
             last = row;
         }

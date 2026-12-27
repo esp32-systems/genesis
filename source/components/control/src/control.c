@@ -2,8 +2,8 @@
 // *******************************************************************************************
 //
 //      Name :      control.c
-//      Purpose :   Control of the TI-99/4A from the PC, over the serial link.
-//      Date :      24th December 2026
+//      Purpose :   Control of the Genesis from the PC, over the serial link.
+//      Date :      27th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
@@ -11,14 +11,14 @@
 //
 //      A program on the PC (source/scripts/control.py) sends commands over the serial
 //      link : on the board the USB-C port the log uses, in the runtime a TCP port (-control).
-//      They are done by CTLUpdate(), between the machine's frames.
+//      They are done by CTLUpdate(), between its frames.
 //
 //      A command is a line of text : a word, then its arguments, separated by spaces. Every
 //      number, and every name or data, is in hex (names and data as two digits a byte), so
 //      nothing needs quoting. The reply is a line : "OK", perhaps followed by a space and
 //      the answer, or "ERR" and a message.
 //
-//      HELLO                       Start : the log is turned off. OK TI99CONTROL <version>
+//      HELLO                       Start : the log is turned off. OK GENESISCONTROL <version>
 //      BYE                         End : the log is turned on again (also after 10s silence).
 //      STATUS                      OK <paused> <frames left to run> <frame count>
 //      DIR <dir>                   OK <entries> : each <D or F>:<size>:<name>, comma separated
@@ -29,23 +29,24 @@
 //      DELETE <file>               Delete a file, or an empty directory
 //      RENAME <old> <new>
 //      MKDIR <dir>
-//      REGS                        OK <pc> <wp> <st> <r0> ... <r15>
-//      SETREG <reg> <value>        PC WP ST R0-R15
-//      PEEK <address> <n>          OK <data> : up to 4096 bytes, as the CPU sees them now
+//      REGS                        OK then the 68000's D0-D7 A0-A7 PC SR, or the Z80's AF BC DE HL IX IY SP PC AF' BC' DE' HL' I R IM
+//      SETREG <reg> <value>        By those names
+//      REGSZ80                     The Z80's, in either machine
+//      PEEK <address> <n>          OK <data> : up to 4096 bytes, as the processor sees them now
 //      POKE <address> <data>
-//      VIDEO <address> <n>         OK <data> : the video chip's memory
-//      TEXT                        OK <data> : what is written on the screen, 24 lines
+//      PEEKZ80, POKEZ80            The same, as the Z80 sees them
+//      PEEKVRAM, PEEKCRAM          The video chip's memory, and its colours (words, but for the Master System's)
 //      RESET                       Turn it off and on
-//      TYPE <text>                 Type it
-//      JOYSTICK <n> <bits>         Hold a joystick, 0 or 1 : 1 left, 2 right, 4 up, 8 down, 10 and 20 buttons
-//      CARTRIDGE, DISK1, DISK2, DISK3, TAPE [<name>]   OK <name> : what is in, or put one in, or - for none
-//      TAPEAT                      OK <percent> <turning>
-//      SET <what> [<n>]            OK <n> : MODEL 32K SPEECH 50HZ CONTROLLER FASTDISK FASTTAPE ARROWS ALPHA
-//      START [<name>]              Restart, and choose the cartridge from the list, or this one
-//      BOOT <key>                  Restart, and choose this from the list
-//      PAUSE, RESUME               Stop and start the machine
+//      JOYSTICK <n> <bits>         Hold a pad's buttons, 0 to 4 : the PAD_ values
+//      GUN <x> <y> <pulled>        Point the light gun at a pixel, and pull the trigger or not
+//      MOUSE <x> <y> <buttons>     Move the mouse by this (16 bits, signed) : 1 left, 2 right, 4 middle
+//      PAUSEBUTTON                 The Master System's
+//      PORT <n> [<device>]         OK <device> <name> : what is in socket 0 or 1
+//      REGION [<n>]                OK <n> <what it is> : 0 as the cartridge says, 1 USA, 2 Europe, 3 Japan
+//      CART [<name>]               OK <machine> <name> : what cartridge is in, or put one in, or - for none, and restart
+//      PAUSE, RESUME               Stop and start it
 //      RUN <frames>                Run that many frames, then pause
-//      TURBO [<n>]                 OK <n> : the CPU's, 0 or 1
+//      TURBO [<n>]                 OK <n> : 0 or 1
 //      SPEED [n]                   OK <n> : times real speed, 0 flat out
 //      KEYS <modifiers> [codes]    Hold these USB keys (hex pairs, 6 at most), until the next KEYS
 //      NETWORK [<in>]              OK <state> <address> : 0 off, 1 broken, 2 no cable, 3 no address,
@@ -60,13 +61,15 @@
 //
 
 #include <string.h>
-#include <strings.h>
 #include <stdlib.h>
 #include <ctype.h>
 #include "control_module.h"
 #include "hid_module.h"
 #include "hid_module_local.h"
-#include "ti4_module.h"
+#include "genesis_module.h"
+#include "segavdp_module.h"
+#include "cpu_module.h"
+#include "z80_module.h"
 #include "network_module.h"
 #include "keyboard_module.h"
 #include "sound_module.h"
@@ -271,10 +274,18 @@ static void _Rename(void) {
 //
 // *******************************************************************************************
 
-static void _Registers(void) {
+static void _RegistersZ80(void) {
     _Reply("OK");
-    _AddText(" %04X",tms9900.pc);_AddText(" %04X",tms9900.wp);_AddText(" %04X",tms9900.st);
-    for (int i = 0;i < 16;i++) _AddText(" %04X",MEMReadWord(tms9900.wp + i * 2));
+    const uint16_t words[] = { z80.af.w,z80.bc.w,z80.de.w,z80.hl.w,z80.ix.w,z80.iy.w,z80.sp.w,z80.pc,z80.af_.w,z80.bc_.w,z80.de_.w,z80.hl_.w };
+    for (int i = 0;i < 12;i++) _AddText(" %04X",words[i]);
+    _AddText(" %02X",z80.i);_AddText(" %02X",(z80.r & 0x7F) | z80.r7);_AddText(" %X",z80.im);
+}
+
+static void _Registers(void) {
+    if (mch.machine != MACHINE_GENESIS) { _RegistersZ80();return; }
+    _Reply("OK");
+    for (int i = 0;i < 16;i++) _AddText(" %08X",cpu68k.r[i]);
+    _AddText(" %06X",cpu68k.pc);_AddText(" %04X",CPUGetSR());
 }
 
 static void _SetRegister(void) {
@@ -282,42 +293,42 @@ static void _SetRegister(void) {
     if (argumentCount < 3 || !_Number(2,&value)) { _Error("arguments",0);return; }
     char *r = arguments[1];
     for (char *p = r;*p != '\0';p++) *p = toupper(*p);
-    const uint16_t a = tms9900.wp + atoi(r + 1) * 2;
-    if (strcmp(r,"PC") == 0) tms9900.pc = value & 0xFFFE;
-    else if (strcmp(r,"WP") == 0) tms9900.wp = value & 0xFFFE;
-    else if (strcmp(r,"ST") == 0) tms9900.st = value & ST_USED;
-    else if (r[0] == 'R' && isdigit((uint8_t)r[1])) { MCHPoke(a,value >> 8);MCHPoke(a + 1,value); }
-    else { _Error("register",0);return; }
     _Reply("OK");
+    if (mch.machine == MACHINE_GENESIS) {
+        if ((r[0] == 'D' || r[0] == 'A') && r[1] >= '0' && r[1] <= '7' && r[2] == '\0') { cpu68k.r[(r[0] == 'A' ? 8 : 0) + r[1] - '0'] = value;return; }
+        if (strcmp(r,"PC") == 0) { cpu68k.pc = value & 0xFFFFFE;return; }
+        if (strcmp(r,"SR") == 0) { CPUSetSR(value & 0xFFFF);return; }
+    } else {
+        static const char *names[] = { "AF","BC","DE","HL","IX","IY","SP","AF'","BC'","DE'","HL'" };
+        Z80PAIR *pairs[] = { &z80.af,&z80.bc,&z80.de,&z80.hl,&z80.ix,&z80.iy,&z80.sp,&z80.af_,&z80.bc_,&z80.de_,&z80.hl_ };
+        for (int i = 0;i < 11;i++) if (strcmp(r,names[i]) == 0) { pairs[i]->w = value;return; }
+        if (strcmp(r,"PC") == 0) { z80.pc = value;return; }
+        if (strcmp(r,"I") == 0) { z80.i = value;return; }
+        if (strcmp(r,"R") == 0) { z80.r = value;z80.r7 = value & 0x80;return; }
+        if (strcmp(r,"IM") == 0 && value <= 2) { z80.im = value;return; }
+    }
+    _Error("register",0);
 }
 
-static void _Video(void) {
+static uint8_t _PeekVideo(uint32_t a) { return VDPPeekVRAM(a); }
+static uint8_t _PeekColours(uint32_t a) {
+    if (mch.machine != MACHINE_GENESIS) return smsvdp.cram[a & 63];
+    return (a & 1) ? vdp.cram[(a >> 1) & 63] : vdp.cram[(a >> 1) & 63] >> 8;
+}
+
+static void _Peek(uint8_t (*peek)(uint32_t a)) {
     uint32_t address,count;
     if (!_Number(1,&address) || !_Number(2,&count) || count > MAX_DATA) { _Error("arguments",0);return; }
-    for (uint32_t i = 0;i < count;i++) data[i] = TMSPeekVRAM(address + i);
+    for (uint32_t i = 0;i < count;i++) data[i] = peek(address + i);
     _Reply("OK ");
     _AddHex(data,count);
 }
 
-static void _Text(void) {
-    char text[41];
-    _Reply("OK ");
-    for (int row = 0;row < 24;row++) { VIDScreenText(row,text);_AddHex((const uint8_t *)text,strlen(text));_AddHex((const uint8_t *)"\n",1); }
-}
-
-static void _Peek(void) {
-    uint32_t address,count;
-    if (!_Number(1,&address) || !_Number(2,&count) || count > MAX_DATA) { _Error("arguments",0);return; }
-    for (uint32_t i = 0;i < count;i++) data[i] = MCHPeek(address + i);
-    _Reply("OK ");
-    _AddHex(data,count);
-}
-
-static void _Poke(void) {
+static void _Poke(void (*poke)(uint32_t a,uint8_t d)) {
     uint32_t address;
     int count = _Bytes(2,data,MAX_DATA);
     if (!_Number(1,&address) || count < 0) { _Error("arguments",0);return; }
-    for (int i = 0;i < count;i++) MCHPoke(address + i,data[i]);
+    for (int i = 0;i < count;i++) poke(address + i,data[i]);
     _Reply("OK");
 }
 
@@ -365,76 +376,22 @@ static void _Network(void) {
 
 static void _Joystick(void) {
     uint32_t n,bits;
-    if (!_Number(1,&n) || !_Number(2,&bits) || n > 1 || bits > 0x3F) { _Error("arguments",0);return; }
-    KEYHoldJoystick(n,bits);
+    if (!_Number(1,&n) || !_Number(2,&bits) || n >= PADS || bits > 0xFFF) { _Error("arguments",0);return; }
+    PADHold(n,bits);
     _Reply("OK");
 }
 
-static bool _InsertDisk1(const char *name) { return DSKInsert(0,name); }
-static bool _InsertDisk2(const char *name) { return DSKInsert(1,name); }
-static bool _InsertDisk3(const char *name) { return DSKInsert(2,name); }
-static const char *_InDisk1(void) { return DSKGet(0)->name; }
-static const char *_InDisk2(void) { return DSKGet(1)->name; }
-static const char *_InDisk3(void) { return DSKGet(2)->name; }
+static bool isNew = false;
+bool CTLHasNewCartridge(void) { const bool was = isNew;isNew = false;return was; }
 
-/**
- * @brief      What is in something, or put something in it.
- */
-static void _Insert(bool (*insert)(const char *),const char *(*where)(void)) {
+static void _Cartridge(void) {
     char name[FS_MAXFILENAMESIZE+1];
-    if (argumentCount > 1 && (!_Name(1,name) || !insert((strcmp(name,"-") == 0) ? "" : name))) { _Error("open",0);return; }
-    _Reply("OK ");_AddHex((const uint8_t *)where(),strlen(where()));
-}
-static void _Tape(void) { _Insert(TAPInsert,TAPWhere); }
-static bool _ChangeCartridge(const char *name) {                                    // Then restart, or what was running has nothing to run.
-    if (!CRTInsert(name)) return false;
-    MCHReset();
-    return true;
-}
-static void _Cartridge(void) { _Insert(_ChangeCartridge,CRTWhere); }
-static void _Disk1(void) { _Insert(_InsertDisk1,_InDisk1); }
-static void _Disk2(void) { _Insert(_InsertDisk2,_InDisk2); }
-static void _Disk3(void) { _Insert(_InsertDisk3,_InDisk3); }
-static void _TapeAt(void) { _Reply("OK");_AddText(" %X",TAPPosition());_AddText(" %X",TAPIsTurning()); }
-
-static void _Set(void) {
-    static const struct { const char *name;int (*get)(void);void (*set)(int); } settings[] = {
-        { "MODEL",MCHGetModel,MCHSetModel },{ "32K",MCHGetRAM,MCHSetRAM },{ "SPEECH",MCHGetSpeech,MCHSetSpeech },{ "50HZ",MCHGet50Hz,MCHSet50Hz },
-        { "CONTROLLER",CRDGetController,CRDSetController },{ "FASTDISK",DSKGetFast,DSKSetFast },{ "FASTTAPE",TAPGetFast,TAPSetFast },
-        { "ARROWS",KEYGetArrows,KEYSetArrows },{ "ALPHA",KEYGetAlphaLock,KEYSetAlphaLock }
-    };
-    uint32_t n;
-    for (unsigned i = 0;argumentCount > 1 && i < sizeof(settings) / sizeof(settings[0]);i++) {
-        if (strcasecmp(arguments[1],settings[i].name) != 0) continue;
-        if (_Number(2,&n)) settings[i].set(n);
-        _Reply("OK");_AddText(" %X",settings[i].get());
-        return;
+    if (argumentCount > 1) {
+        if (!_Name(1,name) || !CARInsert((strcmp(name,"-") == 0) ? "" : name)) { _Error(CARProblem(),0);return; }
+        MCHReset();isNew = true;
     }
-    _Error("setting",0);
-}
-
-static void _Boot(void) {
-    MCHReset();
-    KEYBoot((argumentCount > 1) ? arguments[1][0] : '1');
-    _Reply("OK");
-}
-
-static bool startWanted = false;
-static char startName[FS_MAXFILENAMESIZE+1];
-const char *CTLStartWanted(void) { const bool was = startWanted;startWanted = false;return was ? startName : NULL; }
-
-static void _Start(void) {
-    startName[0] = '\0';
-    if (argumentCount > 1 && !_Name(1,startName)) { _Error("name",0);return; }
-    startWanted = true;_Reply("OK");
-}
-
-static void _Type(void) {
-    int count = _Bytes(1,data,MAX_DATA - 1);
-    if (count < 0) { _Error("arguments",0);return; }
-    data[count] = '\0';
-    KEYType((char *)data);
-    _Reply("OK");
+    _Reply("OK");_AddText(" %X ",mch.machine);
+    _AddHex((const uint8_t *)CARWhere(),strlen(CARWhere()));
 }
 
 static void _Turbo(void) {
@@ -460,7 +417,32 @@ static void _Run(void) {
     _Reply("OK");
 }
 
-static void _Reset(void) { KEYBoot(0);MCHReset();_Reply("OK"); }
+static void _Gun(void) {
+    uint32_t x,y,pulled;
+    if (!_Number(1,&x) || !_Number(2,&y) || !_Number(3,&pulled) || x >= 320 || y >= 240) { _Error("arguments",0);return; }
+    PADPointAt(x,y,pulled != 0);
+    _Reply("OK");
+}
+
+static void _Mouse(void) {
+    uint32_t x,y,buttons;
+    if (!_Number(1,&x) || !_Number(2,&y) || !_Number(3,&buttons)) { _Error("arguments",0);return; }
+    PADMoveMouse((int16_t)x,(int16_t)y,buttons & 7);
+    _Reply("OK");
+}
+
+static void _Port(void) {
+    uint32_t n,device;
+    if (!_Number(1,&n) || n > 1) { _Error("arguments",0);return; }
+    if (_Number(2,&device)) { if (device >= DEVICES) { _Error("arguments",0);return; } PADSetDevice(n,device); }
+    _Reply("OK");_AddText(" %X ",PADGetDevice(n));strcat(reply,PADDeviceName(PADGetDevice(n)));
+}
+
+static void _Region(void) {
+    uint32_t n;
+    if (_Number(1,&n)) { if (n >= REGIONS) { _Error("arguments",0);return; } MCHSetRegion(n);MCHReset(); }
+    _Reply("OK");_AddText(" %X ",MCHGetRegion());strcat(reply,MCHName());
+}
 
 static void _Statistics(void) {
     const MCHSTATISTICS *s = MCHGetStatistics();
@@ -515,15 +497,6 @@ static void _Line(void) {
 //
 // *******************************************************************************************
 
-static bool waiting = false;                                                        // For the ROMs : there is no machine
-void CTLSetWaiting(bool on) { waiting = on; }
-
-static bool _IsForFiles(const char *word) {
-    static const char *words[] = { "HELLO","BYE","DIR","READ","WRITE","ZERO","CREATE","DELETE","MKDIR","RENAME","LINE" };
-    for (unsigned i = 0;i < sizeof(words) / sizeof(words[0]);i++) if (strcmp(word,words[i]) == 0) return true;
-    return false;
-}
-
 static void _Execute(void) {
     argumentCount = 0;                                                              // Split into words.
     char *p = command;
@@ -539,11 +512,9 @@ static void _Execute(void) {
     for (char *q = word;*q != '\0';q++) *q = toupper(*q);
     if (strcmp(word,"HELLO") == 0) {
         connected = true;COMSetLogging(false);
-        snprintf(reply,LINE_SIZE,"OK TI99CONTROL %d",VERSION);
+        snprintf(reply,LINE_SIZE,"OK GENESISCONTROL %d",VERSION);
     } else if (!connected) {                                                        // Anything else first : ignored.
         return;
-    } else if (waiting && strcmp(word,"STATUS") == 0) { _Reply("OK 1 0 0");         // Paused
-    } else if (waiting && !_IsForFiles(word)) { _Error("it is waiting for its ROMs",0);
     } else if (strcmp(word,"BYE") == 0) { _Reply("OK"); }
     else if (strcmp(word,"STATUS") == 0) { _Reply("OK");_AddText(" %d",MCHIsPaused());_AddText(" %X",MCHFramesLeft());_AddText(" %X",MCHGetStatistics()->frames); }
     else if (strcmp(word,"DIR") == 0) _Dir();
@@ -556,23 +527,22 @@ static void _Execute(void) {
     else if (strcmp(word,"RENAME") == 0) _Rename();
     else if (strcmp(word,"REGS") == 0) _Registers();
     else if (strcmp(word,"SETREG") == 0) _SetRegister();
-    else if (strcmp(word,"PEEK") == 0) _Peek();
-    else if (strcmp(word,"POKE") == 0) _Poke();
+    else if (strcmp(word,"REGSZ80") == 0) _RegistersZ80();
+    else if (strcmp(word,"PEEK") == 0) _Peek(MCHPeek);
+    else if (strcmp(word,"POKE") == 0) _Poke(MCHPoke);
+    else if (strcmp(word,"PEEKZ80") == 0) _Peek(MCHPeekZ80);
+    else if (strcmp(word,"POKEZ80") == 0) _Poke(MCHPokeZ80);
+    else if (strcmp(word,"PEEKVRAM") == 0) _Peek(_PeekVideo);
+    else if (strcmp(word,"PEEKCRAM") == 0) _Peek(_PeekColours);
     else if (strcmp(word,"SOUND") == 0) _Sound();
-    else if (strcmp(word,"TYPE") == 0) _Type();
     else if (strcmp(word,"JOYSTICK") == 0) _Joystick();
-    else if (strcmp(word,"VIDEO") == 0) _Video();
-    else if (strcmp(word,"TEXT") == 0) _Text();
-    else if (strcmp(word,"TAPE") == 0) _Tape();
-    else if (strcmp(word,"TAPEAT") == 0) _TapeAt();
-    else if (strcmp(word,"CARTRIDGE") == 0) _Cartridge();
-    else if (strcmp(word,"DISK1") == 0) _Disk1();
-    else if (strcmp(word,"DISK2") == 0) _Disk2();
-    else if (strcmp(word,"DISK3") == 0) _Disk3();
-    else if (strcmp(word,"SET") == 0) _Set();
-    else if (strcmp(word,"BOOT") == 0) _Boot();
-    else if (strcmp(word,"START") == 0) _Start();
-    else if (strcmp(word,"RESET") == 0) _Reset();
+    else if (strcmp(word,"CART") == 0) _Cartridge();
+    else if (strcmp(word,"RESET") == 0) { MCHReset();_Reply("OK"); }
+    else if (strcmp(word,"PAUSEBUTTON") == 0) { MCHPauseButton();_Reply("OK"); }
+    else if (strcmp(word,"MOUSE") == 0) _Mouse();
+    else if (strcmp(word,"PORT") == 0) _Port();
+    else if (strcmp(word,"GUN") == 0) _Gun();
+    else if (strcmp(word,"REGION") == 0) _Region();
     else if (strcmp(word,"PAUSE") == 0) { MCHPause(true);MCHDrawNextFrame();_Reply("OK"); }
     else if (strcmp(word,"RESUME") == 0) { MCHPause(false);_Reply("OK"); }
     else if (strcmp(word,"RUN") == 0) _Run();

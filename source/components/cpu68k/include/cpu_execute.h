@@ -336,6 +336,15 @@ static inline uint32_t (_IndexEA)(CPU68KSTATE *const cpu,uint32_t base) {
 #define _PDLONG(r,read,b,p) { if (AREG(r) & 1) { AREG(r) += 2;_CPUAddressError(AREG(r),read,false,cpu68k.pc + (p),b); } }
 #define _PDLONGW(a,b)       { if ((a) & 1) _CPUAddressError((a) + 2,false,false,cpu68k.pc - 2,b); }   // (MOVEM)
 
+//
+//      TAS reads and writes without letting go of the bus. A machine that can't do that loses the write (the Genesis).
+//
+#ifdef CPU_TAS_LOSES_WRITE
+#define _TASWRITE(a,d)      { (void)(a); }
+#else
+#define _TASWRITE(a,d)      _W8(a,d)
+#endif
+
 #define _BSTEP(r)           (((r) == 7) ? 2 : 1)                                    // (A7)+ and -(A7) bytes move 2.
 
 // *******************************************************************************************
@@ -421,6 +430,7 @@ void CPUReset(void) {
     if (CPUModeChanged != NULL) CPUModeChanged();
     cpu68k.x = cpu68k.n = cpu68k.z = cpu68k.v = cpu68k.c = 0;
     cpu68k.stopped = cpu68k.halted = false;cpu68k.nmiTaken = false;
+    cpu68k.lateLevel = 0;cpu68k.lateWaits = false;
     cpu68k.breakHit = false;
     cpu68k.totalCycles = 0;
     cpu68k.r[15] = cpu68k.ssp = CPU_READ32(0);
@@ -433,6 +443,10 @@ void CPUReset(void) {
 //
 static inline bool _CPUInterrupt(void) {
     uint32_t level = cpu68k.irqLevel;
+    if (cpu68k.lateLevel != 0) {                                                    // (See CPUSetIRQLate())
+        if (cpu68k.lateWaits) { cpu68k.lateWaits = false;CPULook();return false; }
+        level = cpu68k.lateLevel;cpu68k.lateLevel = 0;CPULook();
+    }
     if (level > cpu68k.intMask || (level == 7 && !cpu68k.nmiTaken)) {
         if (level == 7) cpu68k.nmiTaken = true;
         cpu68k.stopped = false;
@@ -475,7 +489,7 @@ static void __attribute__((noinline)) KEEPINRAM(_CPURun)(int cycles) {
             if (cpu->stopExecution) break;
             if (cpu->halted) { cpu->cycles = cycles;break; }
             if (cpu->irqLevel < 7) cpu->nmiTaken = false;                           // Level 7 : again when it goes to 7.
-            if (cpu->irqLevel != 0) _CPUInterrupt();
+            if (cpu->irqLevel != 0) _CPUInterrupt(); else cpu->lateLevel = 0;
             if (cpu->stopped) {                                                     // STOP : time passes, and the bus's
                 cpu->cycles = cycles + ((-cycles) & (CPU_BUS_CYCLES - 1));break;    // cycles are kept in step.
             }

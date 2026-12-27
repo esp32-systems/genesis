@@ -499,7 +499,7 @@ def gensingle():
         else:
             addr = eaaddress(dst,"ry","b")
             add("TAS",cid("TAS",dst),[(0x4AC0 | dm,df)],
-                addr + ["dst = _R8(ea);","_LOGIC8(dst);","_W8(ea,dst | 0x80);"],10 + eacycles(dst,"b"),"tas %Eb")
+                addr + ["dst = _R8(ea);","_LOGIC8(dst);","_TASWRITE(ea,dst | 0x80);"],10 + eacycles(dst,"b"),"tas %Eb")
             add("NBCD",cid("NBCD",dst),[(0x4800 | dm,df)],
                 addr + ["dst = _R8(ea);","res = _SBCD(dst,0);","_W8(ea,res);"],8 + eacycles(dst,"b"),"nbcd %Eb")
     for cc in range(16):

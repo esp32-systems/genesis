@@ -13386,7 +13386,7 @@ static void _TAS_AI(uint32_t op,CPU68KSTATE *const cpu) {
     ea = AREG(ry);
     dst = _R8(ea);
     _LOGIC8(dst);
-    _W8(ea,dst | 0x80);
+    _TASWRITE(ea,dst | 0x80);
     CYC(14);
 }
 
@@ -13409,7 +13409,7 @@ static void _TAS_PI(uint32_t op,CPU68KSTATE *const cpu) {
     ea = AREG(ry);AREG(ry) += _BSTEP(ry);
     dst = _R8(ea);
     _LOGIC8(dst);
-    _W8(ea,dst | 0x80);
+    _TASWRITE(ea,dst | 0x80);
     CYC(14);
 }
 
@@ -13432,7 +13432,7 @@ static void _TAS_PD(uint32_t op,CPU68KSTATE *const cpu) {
     AREG(ry) -= _BSTEP(ry);ea = AREG(ry);
     dst = _R8(ea);
     _LOGIC8(dst);
-    _W8(ea,dst | 0x80);
+    _TASWRITE(ea,dst | 0x80);
     CYC(16);
 }
 
@@ -13455,7 +13455,7 @@ static void _TAS_DI(uint32_t op,CPU68KSTATE *const cpu) {
     ea = AREG(ry) + (uint32_t)(int32_t)(int16_t)_F16();
     dst = _R8(ea);
     _LOGIC8(dst);
-    _W8(ea,dst | 0x80);
+    _TASWRITE(ea,dst | 0x80);
     CYC(18);
 }
 
@@ -13478,7 +13478,7 @@ static void _TAS_IX(uint32_t op,CPU68KSTATE *const cpu) {
     ea = _IndexEA(AREG(ry));
     dst = _R8(ea);
     _LOGIC8(dst);
-    _W8(ea,dst | 0x80);
+    _TASWRITE(ea,dst | 0x80);
     CYC(20);
 }
 
@@ -13500,7 +13500,7 @@ static void _TAS_AW(uint32_t op,CPU68KSTATE *const cpu) {
     ea = (uint32_t)(int32_t)(int16_t)_F16();
     dst = _R8(ea);
     _LOGIC8(dst);
-    _W8(ea,dst | 0x80);
+    _TASWRITE(ea,dst | 0x80);
     CYC(18);
 }
 
@@ -13521,7 +13521,7 @@ static void _TAS_AL(uint32_t op,CPU68KSTATE *const cpu) {
     ea = _F32();
     dst = _R8(ea);
     _LOGIC8(dst);
-    _W8(ea,dst | 0x80);
+    _TASWRITE(ea,dst | 0x80);
     CYC(22);
 }
 

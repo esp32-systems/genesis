@@ -68,10 +68,15 @@ static void KEEPINRAM(_StoreCRAM)(uint32_t a,uint16_t d) {
     _Send(VDC_CRAM | (n << 16) | vdp.cram[n]);
 }
 
+/**
+ * @brief      The vertical scrolling. If it is one for all the line, that was fixed as the line began, so what is written before the line is
+ *             drawn is for the next : OutRun does that for each line. If each two columns have their own, it can still be changed.
+ */
 static void KEEPINRAM(_StoreVSRAM)(uint32_t a,uint16_t d) {
     const int n = (a >> 1) & 63;
     if (n >= 40) return;
     vdp.vsram[n] = d & 0x07FF;
+    if (vdp.lineWaits && !(vdp.reg[11] & 4)) { vdp.lateScrolls |= 1ULL << n;return; }
     _Send(VDC_VSRAM | (n << 16) | vdp.vsram[n]);
 }
 
@@ -231,7 +236,7 @@ static void KEEPINRAM(_SetRegister)(int n,uint8_t d) {
     if (n == 0 && (vdp.reg[0] & 2) && !(d & 2)) vdp.latched = 0;
     vdp.reg[n] = d;
     _Send(VDC_REGISTER | (n << 8) | d);
-    if (n < 2) VDPInterruptChanged();
+    if (n < 2 || n == 11) VDPInterruptEnabled();
 }
 
 void KEEPINRAM(VDPWriteControl)(uint16_t d,uint32_t now) {
@@ -309,6 +314,12 @@ static uint16_t _Counters(uint32_t now) {
 uint16_t KEEPINRAM(VDPReadCounters)(uint32_t now) { return (vdp.reg[0] & 2) ? vdp.latched : _Counters(now); }
 void VDPLatchCounters(uint32_t now) { vdp.latched = _Counters(now); }
 
+void VDPSeeLight(uint32_t now) {
+    if (vdp.reg[0] & 2) VDPLatchCounters(now);
+    vdp.xPending = true;
+    if (vdp.reg[11] & 0x08) VDPInterruptChanged();
+}
+
 // *******************************************************************************************
 //
 //                                  Interrupts, lines and frames
@@ -317,25 +328,35 @@ void VDPLatchCounters(uint32_t now) { vdp.latched = _Counters(now); }
 
 int KEEPINRAM(VDPInterruptLevel)(void) {
     if (vdp.vPending && (vdp.reg[1] & 0x20)) return 6;
-    return (vdp.hPending && (vdp.reg[0] & 0x10)) ? 4 : 0;
+    if (vdp.hPending && (vdp.reg[0] & 0x10)) return 4;
+    return (vdp.xPending && (vdp.reg[11] & 0x08)) ? 2 : 0;
 }
 
-void KEEPINRAM(VDPAcknowledge)(int level) {
-    if (level == 6) vdp.vPending = vdp.vFlag = false; else vdp.hPending = false;
+/**
+ * @brief      The 68000 is taking an interrupt. The chip isn't told which, so it is the highest that it is asking for now that has
+ *             been. (Fatal Rewind turns on the horizontal one, then with the next instruction the vertical one.)
+ */
+void KEEPINRAM(VDPAcknowledge)(void) {
+    const int level = VDPInterruptLevel();
+    if (level == 6) vdp.vPending = vdp.vFlag = false; else if (level == 4) vdp.hPending = false; else vdp.xPending = false;
     VDPInterruptChanged();
 }
 
 void KEEPINRAM(VDPStartLine)(int line,uint32_t now) {
-    vdp.line = line;vdp.lineTime = now;
-    if (line == 0 || line > VDPActiveLines()) { vdp.hCount = vdp.reg[10];return; }
+    vdp.line = line;vdp.lineTime = now;vdp.lineWaits = line < VDPActiveLines();
+    if (line == 0 && vdp.isBusy && (int32_t)(now - vdp.busyUntil) >= 0) vdp.isBusy = false;
+    if (line == 0 && (int32_t)(vdp.fifoDone - now) < 0) vdp.fifoDone = now;         // (So it is never long ago, as the time goes round)
+    if (line > VDPActiveLines()) { vdp.hCount = vdp.reg[10];return; }                // (Line 0 counts : Lemmings 2 needs an odd one, with 1 in it.)
     if (vdp.hCount-- > 0) return;
     vdp.hCount = vdp.reg[10];
     vdp.hPending = true;
     if (vdp.reg[0] & 0x10) VDPInterruptChanged();
 }
 
+void VDPVerticalFlag(void) { vdp.vFlag = true; }
+
 void VDPVerticalInterrupt(void) {
-    vdp.vPending = vdp.vFlag = true;
+    vdp.vPending = true;
     VDPInterruptChanged();
 }
 
@@ -345,7 +366,17 @@ void VDPStartFrame(bool draw) {
     _Send(VDC_FRAME | (draw ? VDF_DRAW : 0) | (interlaced ? VDF_INTERLACED : 0) | (VDPActiveLines() << 8));
 }
 
-void KEEPINRAM(VDPDrawLine)(int line) { _Send(VDC_LINE | line | (vdp.isOdd ? 0x200 : 0)); }
+/**
+ * @brief      Draw a line. With twice the lines (Sonic 2 with two players), a frame should have the odd ones, and the next the even. Here it
+ *             is always the even ones : both in the same place flicker, and in places of their own they come apart when anything moves.
+ */
+void KEEPINRAM(VDPDrawLine)(int line) {
+    _Send(VDC_LINE | line);
+    vdp.lineWaits = false;
+    if (vdp.lateScrolls == 0) return;
+    for (int n = 0;n < 40;n++) if ((vdp.lateScrolls >> n) & 1) _Send(VDC_VSRAM | (n << 16) | vdp.vsram[n]);
+    vdp.lateScrolls = 0;
+}
 
 // *******************************************************************************************
 //
@@ -355,10 +386,15 @@ void KEEPINRAM(VDPDrawLine)(int line) { _Send(VDC_LINE | line | (vdp.isOdd ? 0x2
 
 bool VDPInitialise(uint16_t *vram) { vdp.vram = vram;return vram != NULL; }
 
-void VDPReset(bool isPAL) {
+/**
+ * @brief      Turned on. The time goes round every 80 seconds, so what it is waiting for must be from now : with 0, a cartridge put in
+ *             later could wait 40 seconds for it.
+ */
+void VDPReset(bool isPAL,uint32_t now) {
     uint16_t *vram = vdp.vram;
     memset(&vdp,0,sizeof(vdp));
     vdp.vram = vram;vdp.isPAL = isPAL;
+    vdp.fifoDone = vdp.busyUntil = vdp.lineTime = now;
     memset(vram,0,VDP_VRAM_WORDS * 2);
     _Send(VDC_FRAME | VDF_RESET);
     vdp.reg[1] = 4;                                                                 // (Mode 5, or it can't be given the rest)

@@ -51,7 +51,7 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 include_directories(include)
 set(LIBDIR ${ROOTDIR}/components)
 include_directories(${LIBDIR}/include)
-foreach(part common display usb keyboard hid sound storage roms archive network tms9900 tms9901 tms9918 sn76496 tms5220 fd1771 genesis control)
+foreach(part common display usb keyboard hid sound storage network cpu68k z80 segavdp sn76489 ym2612 ym2413 archive genesis control)
     include_directories(${LIBDIR}/${part}/include)
 endforeach()
 
@@ -63,7 +63,7 @@ file(GLOB_RECURSE RUNTIME_SOURCES "source/*.c")
 file(GLOB APP_TOP_SOURCES "${APPDIR}/*.[csS]")
 file(GLOB_RECURSE APP_SOURCES "${APPDIR}/app/*.[csS]")
 include_directories(${APPDIR}/include)
-include_directories(${LIBDIR}/tms9900/debugger)
+include_directories(${LIBDIR}/cpu68k/debugger ${LIBDIR}/z80/debugger)
 #
 #       An application that needs more than its own directory (as its CMakeLists.txt does on
 #       the board) has a runtime.cmake, which adds them to APP_SOURCES and include_directories.
@@ -93,19 +93,18 @@ file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/common/src/font.c"
     "${LIBDIR}/keyboard/src/*.c"
     "${LIBDIR}/hid/src/*.c"
-    "${LIBDIR}/roms/src/*.c"
-    "${LIBDIR}/archive/src/*.c"
-    "${LIBDIR}/tms9900/src/*.c"
-    "${LIBDIR}/tms9901/src/*.c"
-    "${LIBDIR}/tms9918/src/*.c"
-    "${LIBDIR}/sn76496/src/*.c"
-    "${LIBDIR}/tms5220/src/*.c"
-    "${LIBDIR}/fd1771/src/*.c"
     "${LIBDIR}/genesis/src/*.c"
+    "${LIBDIR}/segavdp/src/*.c"
+    "${LIBDIR}/sn76489/src/*.c"
+    "${LIBDIR}/ym2612/src/*.c"
+    "${LIBDIR}/ym2413/src/*.c"
+    "${LIBDIR}/archive/src/*.c"
     "${LIBDIR}/control/src/*.c"
+    "${LIBDIR}/cpu68k/src/*.c"
+    "${LIBDIR}/z80/src/*.c"
     "${LIBDIR}/network/src/network.c")
 if (CPU_DEBUGGER)
-    file(GLOB debugger_sources "${LIBDIR}/tms9900/debugger/*.c")
+    file(GLOB debugger_sources "${LIBDIR}/cpu68k/debugger/*.c" "${LIBDIR}/z80/debugger/*.c")
     list(APPEND SHARED_LIB ${debugger_sources})
 endif()
 list(APPEND SHARED_LIB

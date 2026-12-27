@@ -24,14 +24,22 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+enum { DBG_VISIT_STAY,DBG_VISIT_BACK,DBG_VISIT_RUN,DBG_VISIT_RESET };                 // The same in both debuggers
+
 typedef void (*DBGINFOFUNCTION)(int item,const char **name,char *value);            // Some of the machine's own, 0-5
 
 void DBGSetMachine(uint8_t (*peek)(uint32_t address),DBGINFOFUNCTION info,void (*reset)(void));
+void DBGSetPages(uint8_t (*read)(int page,uint32_t offset),int (*count)(void),void (*name)(int page,char *buffer)); // Other memory (F3)
+void DBGSetOther(int (*visit)(void),void (*leave)(void));                               // The other processor's debugger (F10)
+int DBGVisit(bool canStep);                                                             // What the other's is given for that : what to do,
+void DBGLeave(void);
+void DBGStopAndReset(void);
 void DBGSetIdle(void (*function)(void));                                            // Called all the time while stopped
 void DBGStartStopped(void);                                                         // Start in the debugger (-debug)
 int DBGExecute(int cycles);                                                         // CPUExecute(), under the debugger
 bool DBGIsShowing(void);                                                            // The debugger's screen is on the display.
 bool DBGIsStopped(void);
+void DBGNewFrame(void);                                                             // Call it as each frame begins : CY is the cycles since
 void DBGAfterReset(void);                                                           // Call it when the CPU has been reset.
 int DBGDisassemble(uint32_t address,char *buffer);                                  // One instruction, returns its length.
 int32_t DBGStepOverAddress(uint32_t address);                                       // After a call or TRAP there, else -1.

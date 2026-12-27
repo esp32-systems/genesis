@@ -21,6 +21,7 @@
 //                                      interrupt mask, X N Z V C) ; the cycles and the
 //                                      breakpoint ; STOP or HALTED
 //          Rows 15-17                  The machine's own
+//          Row 18                      Which memory it is, if it isn't what the 68000 sees
 //          Rows 19-26                  Memory from the data address : the address, 8
 //                                      words, 16 characters
 //
@@ -137,7 +138,9 @@ void DBGDrawScreen(void) {
              (sr & CPU_SR_V) ? 'V' : '-',(sr & CPU_SR_C) ? 'C' : '-');
     _Text(REGISTERS,12,"F",DBG_ADDRESS,DBG_BACKGROUND);
     _Text(REGISTERS + 3,12,buffer,DBG_DATA,DBG_BACKGROUND);
-    _Register(REGISTERS,13,"CY",(uint32_t)cpu68k.totalCycles,8);
+    _Text(REGISTERS,13,"CY",DBG_ADDRESS,DBG_BACKGROUND);                            // Cycles in this frame, in decimal
+    snprintf(buffer,sizeof(buffer),"%u",(unsigned)(cpu68k.totalCycles - dbg.frameStart));
+    _Text(REGISTERS + 3,13,buffer,DBG_DATA,DBG_BACKGROUND);
     _Text(REGISTERS + 12,13,"BP",DBG_ADDRESS,DBG_BACKGROUND);                        // The breakpoint, if there is one.
     if (dbg.breakpoint >= 0) _Hex(REGISTERS + 15,13,dbg.breakpoint,6,DBG_DATA,DBG_BACKGROUND);
     else _Text(REGISTERS + 15,13,"------",DBG_DATA,DBG_BACKGROUND);
@@ -153,11 +156,15 @@ void DBGDrawScreen(void) {
         _Text(column + 4,15 + i % 3,buffer,DBG_DATA,DBG_BACKGROUND);
     }
 
+    if (dbg.page >= 0) {                                                            // Which memory it is
+        dbgPageName(dbg.page,buffer);
+        _Text(0,MEMORY_TOP - 1,buffer,DBG_HIGHLIGHT,DBG_BACKGROUND);
+    }
     a = dbg.dataAddress;                                                            // Memory : 8 words, then as text.
     for (int row = MEMORY_TOP;row < MEMORY_TOP + MEMORY_LINES;row++) {
         _Hex(0,row,a,6,DBG_ADDRESS,DBG_BACKGROUND);
         for (int i = 0;i < 16;i++) {
-            uint8_t c = dbgPeek((a + i) & 0xFFFFFF);
+            uint8_t c = DBGReadData((a + i) & 0xFFFFFF);
             _Hex(8 + (i >> 1) * 5 + (i & 1) * 2,row,c,2,DBG_DATA,DBG_BACKGROUND);
             char ch[2] = { (char)((c >= 0x20 && c < 0x7F) ? c : '.'),'\0' };
             _Text(49 + i,row,ch,DBG_DATA,DBG_BACKGROUND);

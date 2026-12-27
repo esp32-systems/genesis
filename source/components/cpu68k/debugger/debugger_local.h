@@ -16,8 +16,10 @@ typedef struct _DebuggerState {
     bool showing;                                                                   // The debugger screen is shown
     uint32_t codeAddress;                                                           // Top of the disassembly
     uint32_t dataAddress;                                                           // Start of the memory dump
+    int page;                                                                       // The memory dump's, -1 as the 68000 sees
     int32_t breakpoint;                                                             // The breakpoint (F9), -1 none
     int32_t stepBreakpoint;                                                         // Where step over stops, -1 none
+    uint64_t frameStart;                                                            // The CPU's count of cycles when this frame began
 } DEBUGGERSTATE;
 
 extern DEBUGGERSTATE dbg;
@@ -27,6 +29,7 @@ extern DEBUGGERSTATE dbg;
 //
 #define GRID_WIDTH      (68)                                                        // 66, and a blank column each side.
 #define GRID_HEIGHT     (29)                                                        // 27, and a blank row above and below.
+#define DBG_SCREENFUL   (128)                                                       // Bytes of memory shown
 #define CELL_WIDTH      (6)                                                         // Character cell, in font pixels (5 x 7 font)
 #define CELL_HEIGHT     (8)
 
@@ -45,6 +48,8 @@ extern DBGCELL dbgGrid[GRID_HEIGHT][GRID_WIDTH];
 extern uint8_t dbgRowShift[GRID_HEIGHT];                                            // Each row moved right, in font pixels.
 extern const uint16_t dbgColours[5];                                                // 0xRGB, 4 bits each.
 extern uint8_t (*dbgPeek)(uint32_t address);                                        // The machine's (DBGSetMachine())
+uint8_t DBGReadData(uint32_t address);                                              // For the dump : the page, or as the 68000
+extern void (*dbgPageName)(int page,char *buffer);
 extern DBGINFOFUNCTION dbgInfo;
 
 void DBGDrawScreen(void);                                                           // Fill the grid.

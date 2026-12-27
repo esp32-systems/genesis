@@ -80,6 +80,15 @@ void CPUSetIRQ(int level) {
 }
 
 /**
+ * @brief      The same, when it is what the instruction running now has written that asserts it. The 68000 has already looked at the
+ *             level, so it runs the next instruction first. The level that it takes is this one, whatever that does to it.
+ */
+void CPUSetIRQLate(int level) {
+    if ((uint32_t)level > cpu68k.irqLevel && cpu68k.lateLevel == 0) { cpu68k.lateLevel = level;cpu68k.lateWaits = true; }
+    CPUSetIRQ(level);
+}
+
+/**
  * @brief      End CPUExecute() after the instruction running now.
  */
 void CPUStopExecution(void) {
