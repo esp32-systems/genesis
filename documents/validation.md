@@ -48,7 +48,7 @@ On the board, 27th December 2026 :
 
 | | Speed | Pictures drawn a second | Core 0 | Core 1, drawing |
 | --- | --- | --- | --- | --- |
-| Sonic 2 | Full | 60 | 27% | 40% |
+| Sonic 2 | Full | 60, and 42 to 56 in busy parts | 23 to 35% | 22 to 51% |
 | Thunder Force IV | Full | 60 | 29% | 75% |
 | OutRun, Sonic, Streets of Rage 2 | Full | 60 | | |
 
