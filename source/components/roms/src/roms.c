@@ -82,6 +82,11 @@ static const char *_LoadOne(const char *machine,ROMFILE *rom) {
 }
 
 /**
+ * @brief      Look for one that wasn't there at the start. It may have been copied since.
+ */
+bool ROMTryAgain(const char *machine,ROMFILE *rom) { return rom->data != NULL || _LoadOne(machine,rom) == NULL; }
+
+/**
  * @brief      Read a file that may be there or not, of any size, from where the ROMs are.
  *
  * @return     How big it is, or -1.
