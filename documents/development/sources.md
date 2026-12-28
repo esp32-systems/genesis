@@ -6,6 +6,7 @@
 | Yamaha's YM2608 and YM2413 application manuals | FM sound. The YM2612's is the same as the first |
 | smspower.org | The Master System : its picture chip, banks, FM sound, pads and light gun |
 | What Nemesis and others have measured | The FM chip's envelopes, and when things happen in the picture chip |
+| Genesis Plus GX (github.com/ekeeke/Genesis-Plus-GX, `loadrom.c` and `lightgun.c`, 28th December 2026) | How late each game expects the Menacer to be. Only the numbers |
 | The games themselves | Which few need something odd : `../components/chips.md` |
 
 ## Code from the owner's other projects

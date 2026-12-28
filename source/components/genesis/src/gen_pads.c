@@ -34,6 +34,19 @@
 #define TR              (0x20)
 #define TL              (0x10)
 #define FORGET          (1500 * 54)                                                 // 1.5ms, in clocks
+//
+//      The Menacer says that it has seen the beam long after it went past, and its games take that off again. How long it is hasn't been
+//      found, and games don't agree, as some have the player set the sights. These are what Genesis Plus GX has them see : pairs of
+//      pixels, and lines. Each game also makes what it sees a little wider, so it is given less.
+//
+static const struct { const char *title;int late,down; } menacers[] = {
+    { "MENACER",82,0 },                                                             // The six games that came with it
+    { "T2 ; THE ARCADE GAME",133,-8 },
+    { "BODY COUNT",68,-24 },
+    { NULL,64,0 }                                                                   // Any other
+};
+#define MENACER_WIDTH(x) ((x) * 289 / 320)
+
 #define GUN_LINES       (5)                                                         // The gun sees the beam in this many lines on either side
 #define GUN_LATE        (38)                                                        // and this many pixels after it has gone past
 
@@ -75,6 +88,7 @@ static int aimX = -1,aimY = -1;
 static bool gunIsUsed,isPulled,isSeen;
 static uint32_t seenAt;                                                             // When the gun next sees the beam, or last did
 static uint8_t across;
+static int menacer;                                                                 // Which of menacers[] is in
 
 int PADGetKeys(void) { return layout; }
 void PADSetKeys(int n) { layout = n; }
@@ -97,6 +111,7 @@ void PADReset(void) {
     memset(ports,0,sizeof(ports));
     for (int i = 0;i < 3;i++) ports[i].level = 0x7F;
     portSMS = 0xFF;across = 0;isSeen = false;gunIsUsed = false;aimX = aimY = -1;isPulled = false;
+    for (menacer = 0;menacers[menacer].title != NULL && strstr(cart.title,menacers[menacer].title) == NULL;) menacer++;
     isLittle = false;
     for (int i = 0;little[i] != NULL;i++) if (strncmp(cart.serial,little[i],strlen(little[i])) == 0) isLittle = true;
 }
@@ -193,7 +208,7 @@ static bool _IsJustifier(void) { return strstr(cart.title,"LETHAL ENFORCERS") !=
 static uint8_t _Gun(int port) {
     const uint16_t b = buttons[port];
     if (!_IsJustifier()) {
-        return ((isPulled || (b & PAD_B)) ? 2 : 0) | (((b & PAD_A) || (mouseButtons & 2)) ? 1 : 0) | ((b & PAD_C) ? 4 : 0) | ((b & PAD_START) ? 8 : 0);
+        return TH | ((isPulled || (b & PAD_B)) ? 2 : 0) | (((b & PAD_A) || (mouseButtons & 2)) ? 1 : 0) | ((b & PAD_C) ? 4 : 0) | ((b & PAD_START) ? 8 : 0);
     }
     const uint8_t level = ports[port].level;
     if (ports[port].control & level & TH) return 0x30;                              // What it is. (When it can shoot, TH is the gun's to set.)
@@ -285,10 +300,21 @@ void KEEPINRAM(PADGunPlace)(int *x,int *y) { *x = gunIsUsed ? aimX : -1;*y = aim
 
 /**
  * @brief      The beam is at the start of this line of the picture. at is when.
- * @return     The Genesis is to be told that its gun has seen it, and when is set.
+ * @return     The Genesis is to be told that its gun has seen it, and when is set. counters is what the Menacer has them say, or -1.
  */
-bool KEEPINRAM(PADSeeLine)(int line,uint32_t at,uint32_t *when) {
+bool KEEPINRAM(PADSeeLine)(int line,uint32_t at,uint32_t *when,int *counters) {
+    *counters = -1;
     if (!gunIsUsed || aimX < 0) return false;
+    const int port = (devices[1] == DEVICE_GUN) ? 1 : 0;
+    if (mch.machine == MACHINE_GENESIS && !_IsJustifier()) {
+        if (line != aimY + menacers[menacer].down) return false;
+        const bool isWide = (vdp.reg[12] & 1) != 0;
+        const int pairs = isWide ? 210 : 171,last = isWide ? 0xB6 : 0x93;           // In a line, and the last number before some are missed out
+        const int x = (MENACER_WIDTH(aimX) / 2 + menacers[menacer].late) % pairs;
+        *counters = (line << 8) | ((x > last) ? x + 256 - pairs : x);
+        *when = at;
+        return ports[port].control & 0x80;
+    }
     const int away = line - aimY;
     if (away < -GUN_LINES || away > GUN_LINES) { if (away == GUN_LINES + 1) isSeen = false;return false; }
     isSeen = true;
@@ -298,8 +324,7 @@ bool KEEPINRAM(PADSeeLine)(int line,uint32_t at,uint32_t *when) {
         return false;
     }
     if (away != 0) return false;
-    const int port = (devices[1] == DEVICE_GUN) ? 1 : 0;
-    if (_IsJustifier() && (ports[port].level & (TR | TL))) return false;            // (It isn't this one that is being asked for.)
+    if (ports[port].level & (TR | TL)) return false;                                // (It isn't this one that is being asked for.)
     *when = at + aimX * VDP_LINE_CLOCKS / ((vdp.reg[12] & 1) ? 420 : 342);
     return ports[port].control & 0x80;
 }

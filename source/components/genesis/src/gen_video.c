@@ -176,20 +176,21 @@ void KEEPINRAM(VDPShowLine)(int line,uint8_t *pixels,int width,const uint32_t *c
 static uint32_t commands[MOST_TOGETHER];
 static bool _QueueInitialise(void) { return true; }
 uint32_t *VDPReserve(int words) { return commands; }
-void VDPCommit(int words) { VDPDrawCommands(commands,words); }
+void VDPCommit(int words) { for (int at = 0;at < words;) at += VDPDrawCommands(commands + at,words - at); }
 void VIDSend(void) { }
+void VIDMark(void) { }
 bool VIDReady(void) { return true; }
 void VIDFlush(void) { }
 
 #else
 
 #define RING            (32768)                                                     // Words. A frame can have 7K of DMA, and more changes
-#define AT_ONCE         (1024)                                                      // At most, before it says that they are done
 #define VIDEO_CORE      (1)
 #define VIDEO_PRIORITY  (3)                                                         // Below the sound's, USB's and the sound chips'
 
 static uint32_t *ring;
 static uint32_t in = 0,out = 0,sent = 0;                                            // Words, ever
+static uint32_t mark = 0;                                                           // Where in is when a picture is nearly all asked for
 static bool sleeping = false;
 static TaskHandle_t task = NULL;
 
@@ -208,8 +209,7 @@ static void KEEPINRAM(_Task)(void *arg) {
         while ((ready = GET(sent) - out) > 0) {
             const uint32_t at = out % RING;
             if (ready > RING - at) ready = RING - at;
-            VDPDrawCommands(ring + at,ready);
-            SET(out,out + ready);
+            SET(out,out + VDPDrawCommands(ring + at,ready));                        // (Which does some, and says how many.)
         }
         SET(sleeping,true);                                                         // None : sleep, unless some came just now
         if (out == GET(sent)) ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
@@ -233,7 +233,12 @@ uint32_t *KEEPINRAM(VDPReserve)(int words) {
 }
 void KEEPINRAM(VDPCommit)(int words) { in += words; }
 
-bool KEEPINRAM(VIDReady)(void) { return GET(out) == in; }
+/**
+ * @brief      Can there be another picture ? The last lines of the one before may still be to do, as they will be before they are wanted. If they
+ *             couldn't, one that took a little too long would lose the whole of the next. VIDMark() is called where they begin.
+ */
+void KEEPINRAM(VIDMark)(void) { mark = in; }
+bool KEEPINRAM(VIDReady)(void) { return (int32_t)(GET(out) - mark) >= 0; }
 
 /**
  * @brief      Wait until all that has been asked for is drawn, as the frame buffer is wanted.
@@ -241,7 +246,7 @@ bool KEEPINRAM(VIDReady)(void) { return GET(out) == in; }
 void VIDFlush(void) {
     if (xTaskGetCurrentTaskHandle() == task) return;                                // (It is the drawing that wants it.)
     VIDSend();
-    while (!VIDReady()) vTaskDelay(1);
+    while (GET(out) != in) vTaskDelay(1);
 }
 
 static bool _QueueInitialise(void) {

@@ -1,8 +1,8 @@
 # What could still be done
 
-- Draw every picture of Sonic 2 on the board. In busy parts it misses some, though core 1 is only half busy. The SNES did the same when a picture had to be quite finished before the next could start : its `VIDReady()` lets the last lines be late.
+- Measure Sonic 2's busy parts on the board again. They drew 42 to 56 pictures of 60. Now a picture's last 96 lines can be late, as the SNES's can (`VIDReady()`). With the same code on a PC, and drawing that takes 17ms, it went from 30 pictures to 57.
 - Try more games on the board, and a mouse as the gun.
-- The Menacer light gun. Terminator 2 averages the places that it has seen the beam, sixteen of them (its interrupt is at `000398`), and expects it to be much later than here. Lethal Enforcers is right.
+- Try the Menacer in Terminator 2, Body Count and its own six games, which weren't here when it was changed. How late each expects it to be is in `menacers[]`, in `gen_pads.c`. Lethal Enforcers' gun is right.
 - The Game Gear's games. None were here to try.
 - The Master System's paddle, with the mouse.
 - Virtua Racing's processor.

@@ -35,7 +35,7 @@ The loudness of all of them was measured. Every one that runs makes sound, but f
 | Three and six buttons | By the tests |
 | The Master System's light gun | Gangster Town's name typed by shooting letters, and the marks in Shooting Gallery. Wanted, Rescue Mission, Operation Wolf and Spacegun take it |
 | The Justifier | Lethal Enforcers' own aiming test : it marks where it is pointed |
-| The Menacer | Terminator 2 sees it, but is wrong across |
+| The Menacer | In version 1.0 Terminator 2 saw it, but was wrong across. Since it was changed, only by the tests |
 | The mouse, and the adapter for four | Not tried in a game |
 
 ## The Game Gear

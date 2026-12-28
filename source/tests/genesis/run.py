@@ -202,6 +202,30 @@ def Pads(work):
     Check("The six button one's X",any(r.memory[n] & 15 == 11 for n in range(2,8)),r.memory[:8].hex())
     Check("and what it is",any(r.memory[n] & 15 == 0 for n in range(1,8)),r.memory[:8].hex())
 
+def Guns(work):
+    import control
+    def Seen(title,at,latch = 0,**mode):                                                    # What the counters say in the gun's interrupt. (The Justifier wants two wires at 0.)
+        rom = bytearray(Genesis(SCREEN(r0 = 4 | latch,r11 = 8,**mode) + SETB(0xA1000B,0xB0 if title[0] == 76 else 0x80) + W(0x46FC,0x2000),name = title))
+        rom[26 * 4:26 * 4 + 4] = Long(0xB000);handler = COPYW(0xC00008,RAM) + COUNT(RAM + 2) + COPYB(0xA10005,RAM + 4) + W(0x4E73)
+        rom[0xB000:0xB000 + len(handler)] = handler
+        with open(os.path.join(work,"g.md"),"wb") as f: f.write(rom)
+        with socket.socket() as s: s.bind(("127.0.0.1",0));port = str(s.getsockname()[1])
+        p = subprocess.Popen([ PROGRAM,"-storage",work,"-headless","-port2","gun","-start","/g.md","-control",port ],stdout = subprocess.DEVNULL,stderr = subprocess.DEVNULL)
+        try:
+            time.sleep(0.8)
+            link = control.Link("tcp:127.0.0.1:" + port)
+            link.Command("GUN","{0:X}".format(at[0]),"{0:X}".format(at[1]),"1");time.sleep(0.2)
+            return control.ReadMemory(link,RAM,5)
+        finally: p.terminate();p.wait()
+    for title,at,want in ((b"OTHER",(100,50),(50,45 + 64)),(b"MENACER 6-GAME CARTRIDGE",(100,50),(50,45 + 82)),(b"T2 ; THE ARCADE GAME",(20,50),(42,9 + 133)),
+                          (b"T2 ;  THE ARCADE GAME",(200,50),(42,(90 + 133) - 210)),(b"BODY COUNT",(100,50),(26,45 + 68))):
+        for latch in (0,2):
+            r = Seen(title,at,latch)
+            Same("The Menacer in {0}{1}".format(title.decode()," with them kept" if latch else ""),tuple(r[:2]),want)
+    Check("Its trigger, and once a frame",r[4] & 2 != 0 and r[3] > 3,r.hex())
+    r = Seen(b"LETHAL ENFORCERS",(100,50),2)
+    Check("The Justifier",r[0] == 50 and abs(r[1] - 50) < 4,r.hex())
+
 def SoundZ80(work):
     z = bytes([ 0xF3,0x31,0,0x20,0x3E,0x42,0x32,0,0x10,0x21,0,0x60,0x36,0,0x36,0,0x18,0xFE ])  # di : ld sp,2000 : ld a,42 : ld (1000),a : jr itself
     load = SETW(0xA11100,0x100) + SETW(0xA11200,0x100) + b"".join(SETB(0xA00000 + n,d) for n,d in enumerate(z)) + SETW(0xA11200,0) + WAIT(100) + \
@@ -361,7 +385,7 @@ def Games(where):
 
 if __name__ == "__main__":
     os.environ.update(SDL_VIDEODRIVER = "dummy",SDL_AUDIODRIVER = "dummy")
-    for part in (Processor,Interrupts,Picture,Moves,Pads,SoundZ80,Saves,Files,MasterSystem,Control):
+    for part in (Processor,Interrupts,Picture,Moves,Pads,Guns,SoundZ80,Saves,Files,MasterSystem,Control):
         with tempfile.TemporaryDirectory() as work: part(work)
     if len(sys.argv) > 1: Games(sys.argv[1])
     print("{0} wrong".format(wrong))

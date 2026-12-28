@@ -248,7 +248,7 @@ void PADWrite(int port,uint8_t data,uint8_t control,uint32_t now);
 uint8_t PADReadSMS(int n,uint32_t now);                                             // $DC or $DD
 void PADWriteSMS(uint8_t d,uint32_t now);                                           // $3F
 uint8_t PADGetAcross(void);                                                         // The H counter, as it was latched
-bool PADSeeLine(int line,uint32_t at,uint32_t *when);                               // The picture has got to this line : does a Genesis's gun see it, and when
+bool PADSeeLine(int line,uint32_t at,uint32_t *when,int *counters);                 // The picture has got to this line : does a Genesis's gun see it, and when
 
 // *******************************************************************************************
 //
@@ -258,7 +258,8 @@ bool PADSeeLine(int line,uint32_t at,uint32_t *when);                           
 
 bool VIDInitialise(void);
 void VIDFlush(void);                                                                // Wait until all that has been asked for is done
-bool VIDReady(void);                                                                // It is
+void VIDMark(void);                                                                 // What is left of the picture may be late
+bool VIDReady(void);                                                                // All of the last one is drawn but for that
 void VIDSend(void);                                                                 // Start on what there is
 void VIDRedraw(void);                                                               // All of the next one
 int VIDGetShape(void);

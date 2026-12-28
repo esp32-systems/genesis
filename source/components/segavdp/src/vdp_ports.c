@@ -311,11 +311,11 @@ static uint16_t _Counters(uint32_t now) {
     return ((line & 0xFF) << 8) | ((x >> 1) & 0xFF);
 }
 
-uint16_t KEEPINRAM(VDPReadCounters)(uint32_t now) { return (vdp.reg[0] & 2) ? vdp.latched : _Counters(now); }
+uint16_t KEEPINRAM(VDPReadCounters)(uint32_t now) { return ((vdp.reg[0] & 2) || vdp.isHeld) ? vdp.latched : _Counters(now); }
 void VDPLatchCounters(uint32_t now) { vdp.latched = _Counters(now); }
 
-void VDPSeeLight(uint32_t now) {
-    if (vdp.reg[0] & 2) VDPLatchCounters(now);
+void VDPSeeLight(uint32_t now,int counters) {
+    if (counters >= 0) { vdp.latched = counters;vdp.isHeld = true; } else if (vdp.reg[0] & 2) VDPLatchCounters(now);
     vdp.xPending = true;
     if (vdp.reg[11] & 0x08) VDPInterruptChanged();
 }
@@ -343,6 +343,7 @@ void KEEPINRAM(VDPAcknowledge)(void) {
 }
 
 void KEEPINRAM(VDPStartLine)(int line,uint32_t now) {
+    vdp.isHeld = false;
     vdp.line = line;vdp.lineTime = now;vdp.lineWaits = line < VDPActiveLines();
     if (line == 0 && vdp.isBusy && (int32_t)(now - vdp.busyUntil) >= 0) vdp.isBusy = false;
     if (line == 0 && (int32_t)(vdp.fifoDone - now) < 0) vdp.fifoDone = now;         // (So it is never long ago, as the time goes round)

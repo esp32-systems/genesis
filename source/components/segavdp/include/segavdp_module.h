@@ -55,6 +55,7 @@ typedef struct {
     uint32_t busyUntil;                                                             // A fill or copy
     bool isBusy;
     uint16_t latched;                                                               // The counters, when latched
+    bool isHeld;                                                                    // They are, until this line ends
     uint16_t buffer;                                                                // The last word written
 } VDPSTATE;
 
@@ -73,7 +74,7 @@ void VDPVerticalInterrupt(void);                                                
 void VDPStartFrame(bool draw);                                                      // Before line 0
 void VDPDrawLine(int line);                                                         // Ask for a line
 void VDPLatchCounters(uint32_t now);                                                // The light gun's input
-void VDPSeeLight(uint32_t now);                                                     // It is : that keeps them, and may interrupt
+void VDPSeeLight(uint32_t now,int counters);                                        // It is : that keeps them, and may interrupt. -1, or what they say for the rest of this line
 int VDPInterruptLevel(void);                                                        // 0, 2, 4 or 6
 void VDPAcknowledge(void);
 int VDPActiveLines(void);                                                           // 224 or 240
@@ -155,7 +156,7 @@ void SVDInterruptChanged(void);                                                 
 #define VDF_INTERLACED  (16)                                                        // Twice the lines
 
 bool VDPDrawInitialise(uint16_t *vram);                                             // Its own copy
-void VDPDrawCommands(const uint32_t *command,int count);                            // Do them
+int VDPDrawCommands(const uint32_t *command,int count);                             // Do some of them : how many words
 //
 //      The machine has these :
 //

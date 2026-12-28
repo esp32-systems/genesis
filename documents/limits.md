@@ -10,7 +10,7 @@
 
 ## What differs
 
-- **The Menacer light gun doesn't aim where it should** in Terminator 2, and Body Count hasn't been got to work with it. Both play with a pad. Lethal Enforcers' gun does, after the game's own "Gun adjust".
+- **The Menacer light gun hasn't been tried in a game since it was put right.** It aimed wrongly in Terminator 2, and didn't work in Body Count. Both play with a pad. Lethal Enforcers' gun is right, after the game's own "Gun adjust".
 
 - **The Genesis's 68000 stops for DMA all at once**, and not word by word. Nothing tried shows it.
 - **The picture is drawn a line at a time**, so what is changed in the middle of a line is seen on the next. A few demonstrations change colours in the middle of lines, and those don't look right.

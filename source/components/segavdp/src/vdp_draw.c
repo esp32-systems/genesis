@@ -449,11 +449,17 @@ static void _Frame(uint32_t command) {
 }
 
 /**
- * @brief      Do some commands.
+ * @brief      Do some commands : not all, if there are many, so that how far it has got is known.
+ *
+ * @return     How many words were done
  */
-void KEEPINRAM(VDPDrawCommands)(const uint32_t *p,int count) {
-    const uint32_t *end = p + count;
-    while (p < end) {
+#define AT_ONCE         (1024)                                                      // Words. A line is as much work as many
+#define LINE_WORTH      (64)
+
+int KEEPINRAM(VDPDrawCommands)(const uint32_t *p,int count) {
+    const uint32_t *start = p,*end = p + count;
+    int lines = 0;
+    while (p < end && (p - start) + lines * LINE_WORTH < AT_ONCE) {
         const uint32_t c = *p++;
         if (!(c & 0x80000000)) { _Word(c >> 16,c);continue; }
         switch (c & VDC_TYPE) {
@@ -469,6 +475,7 @@ void KEEPINRAM(VDPDrawCommands)(const uint32_t *p,int count) {
                 break;
             }
             case VDC_LINE:
+                lines++;
                 if (!(vdpd.flags & VDF_DRAW)) break;
                 if (vdpd.flags & VDF_SMS) {
                     if (vdpd.coloursChanged) VDDColours();
@@ -483,6 +490,7 @@ void KEEPINRAM(VDPDrawCommands)(const uint32_t *p,int count) {
             case VDC_FRAME:     _Frame(c);break;
         }
     }
+    return p - start;
 }
 
 bool VDPDrawInitialise(uint16_t *vram) { vdpd.vram = vram;VDDInitialise4();return vram != NULL; }

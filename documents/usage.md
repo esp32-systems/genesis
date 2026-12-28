@@ -59,7 +59,7 @@ On the Genesis, "Socket 1" and "Socket 2" in the menu have what is in each :
 | Pad, 3 buttons | The first kind |
 | Mouse | Sega's. It is the mouse |
 | Adapter for four | Sega's Team Player : with it in socket 1, four gamepads are players 1 to 4 |
-| Light gun | The mouse, in socket 2. It is a Justifier for the two Lethal Enforcers games : choose "Gun adjust" in the game first. For others it is a Menacer, which doesn't aim properly yet, so use a pad |
+| Light gun | The mouse, in socket 2. It is a Justifier for the two Lethal Enforcers games : choose "Gun adjust" in the game first. For others it is a Menacer. If a game doesn't aim properly with it, use a pad |
 
 **The Master System's light gun is always there.** Move the mouse and a cross appears, where it points. Any button is the trigger.
 

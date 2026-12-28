@@ -32,6 +32,7 @@
 #define V_FLAG_AT       (588)                                                       // The status says that the picture has ended a little before
 #define V_INTERRUPT_AT  (788)                                                       // Clocks into the first line after the picture
 #define SEND_LINES      (8)                                                         // Lines are sent to be drawn this many at a time,
+#define LINES_LATE      (96)                                                        // This many may still be to draw when the next picture begins,
 #define SOUND_LINES     (32)                                                        // and the sound told how far it can go
 #define NORMAL_68000    (MCH_CLOCKS_68000 * 16)
 #define FASTEST_68000   (NORMAL_68000 / 4)
@@ -117,11 +118,13 @@ static void KEEPINRAM(_RunGenesis)(bool draw) {
         const int active = VDPActiveLines();
         if (line < active) {
             uint32_t when;
-            const bool isSeen = PADSeeLine(line,start + VDP_DRAW_AT,&when);
+            int counters;
+            const bool isSeen = PADSeeLine(line,start + VDP_DRAW_AT,&when,&counters);
             ran += MEMRun(start + VDP_DRAW_AT);
             VDPDrawLine(line);
-            if (isSeen) { ran += MEMRun(when);VDPSeeLight(when); }                  // The light gun
+            if (isSeen) { ran += MEMRun(when);VDPSeeLight(when,counters); }         // The light gun
             if (line % SEND_LINES == SEND_LINES - 1) VIDSend();
+            if (line == active - LINES_LATE) VIDMark();
         } else if (line == active) {
             ran += MEMRun(start + V_FLAG_AT);
             VDPVerticalFlag();                                                      // (Ex-Mutants and Tyrants wait for it with interrupts on.)
@@ -150,10 +153,12 @@ static void KEEPINRAM(_RunSMS)(bool draw) {
         SVDStartLine(line);
         if (line < SVDActiveLines()) {
             uint32_t when;
-            PADSeeLine(line,start + VDP_DRAW_AT,&when);
+            int counters;
+            PADSeeLine(line,start + VDP_DRAW_AT,&when,&counters);
             SMSRun(start + VDP_DRAW_AT);
             SVDDrawLine(line);
             if (line % SEND_LINES == SEND_LINES - 1) VIDSend();
+            if (line == SVDActiveLines() - LINES_LATE) VIDMark();
         }
         SMSRun(start + VDP_LINE_CLOCKS);
         if (line % SOUND_LINES == SOUND_LINES - 1) AUDAdvance(start + VDP_LINE_CLOCKS);
