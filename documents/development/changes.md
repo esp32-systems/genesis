@@ -1,5 +1,9 @@
 # Changes
 
+## 28th December 2026 : version 1.1
+
+- **Shift-Pause goes to the launcher's menu**, on a board that has the launcher.
+
 ## 27th December 2026 : version 1.0
 
 - **The first version** : the Genesis, Master System, Game Gear and SG-1000, with pads, the mouse, the light gun, what cartridges save, a menu, and a debugger for each processor.
