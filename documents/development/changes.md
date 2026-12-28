@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- **Games on the SD card are looked for in `/genesis`**, not `/roms/genesis`. Move yours, or it won't find them.
 - **The Menacer light gun is seen as late as its games expect** : Terminator 2, Body Count, the six games that came with it, and others. It is set by what another emulator does, and hasn't been tried in a game.
 - **Fewer pictures are missed on the board in busy parts.** One that took a little too long to draw lost the whole of the next. Its last 96 lines can now be late. It hasn't been measured on the board.
 - **The network code follows a page that has moved on the PC too**, as it does on the board. Nothing here opens pages yet.

@@ -28,7 +28,7 @@ If you build it yourself, the file is `source/genesis/build/board/p4/firmware.fa
 
 ### Adding games
 
-Put the board's SD card in your PC. Make a folder `roms` on it, and `genesis` in that, and copy games (`.md`, `.sms`, or `.zip` files with one in each) there. Put the card back in the board and restart it. It shows a list of them.
+Put the board's SD card in your PC. Make a folder `genesis` on it, and copy games (`.md`, `.sms`, or `.zip` files with one in each) there. Put the card back in the board and restart it. It shows a list of them.
 
 ### If it doesn't work
 

@@ -20,6 +20,7 @@ from control import *
 NAME = "the Genesis"
 GREETING = "GENESISCONTROL"
 ROMS = "genesis"
+ROM_DIRECTORY = "/genesis"
 HAS = "try turbo sound network profile load joy"
 REGISTERS = [ "D"+str(n) for n in range(8) ] + [ "A"+str(n) for n in range(8) ] + [ "PC","SR" ]
 FLAGS = ("SR","T-S--210---XNZVC")
