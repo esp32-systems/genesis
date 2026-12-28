@@ -27,7 +27,7 @@ extern DEBUGGERSTATE dbg;
 //
 //      The screen : a grid of characters, drawn by screen.c, shown by platform.c.
 //
-#define GRID_WIDTH      (68)                                                        // 66, and a blank column each side.
+#define GRID_WIDTH      (74)                                                        // 72, and a blank column each side.
 #define GRID_HEIGHT     (29)                                                        // 27, and a blank row above and below.
 #define DBG_SCREENFUL   (128)                                                       // Bytes of memory shown
 #define CELL_WIDTH      (6)                                                         // Character cell, in font pixels (5 x 7 font)
