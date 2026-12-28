@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 28th December 2026 : version 1.2
 
 - **Games on the SD card are looked for in `/genesis`**, not `/roms/genesis`. Move yours, or it won't find them.
 - **The Menacer light gun is seen as late as its games expect** : Terminator 2, Body Count, the six games that came with it, and others. It is set by what another emulator does, and hasn't been tried in a game.
