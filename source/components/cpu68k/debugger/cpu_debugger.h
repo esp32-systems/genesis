@@ -38,6 +38,7 @@ void DBGSetIdle(void (*function)(void));                                        
 void DBGStartStopped(void);                                                         // Start in the debugger (-debug)
 int DBGExecute(int cycles);                                                         // CPUExecute(), under the debugger
 bool DBGIsShowing(void);                                                            // The debugger's screen is on the display.
+void DBGKeyPressed(uint8_t code);                                                   // For every key, as it goes down, that isn't the menu's
 bool DBGIsStopped(void);
 void DBGNewFrame(void);                                                             // Call it as each frame begins : CY is the cycles since
 void DBGAfterReset(void);                                                           // Call it when the CPU has been reset.

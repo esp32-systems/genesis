@@ -39,6 +39,7 @@ void ZDBSetIdle(void (*function)(void));                                        
 void ZDBStartStopped(void);                                                         // Start in the debugger (-debug)
 int ZDBExecute(int cycles);                                                         // Z80Execute(), under the debugger
 bool ZDBIsShowing(void);                                                            // The debugger's screen is on the display.
+void ZDBKeyPressed(uint8_t code);                                                   // For every key, as it goes down, that isn't the menu's
 bool ZDBIsStopped(void);
 void ZDBNewFrame(void);                                                             // Call it as each frame begins : CY is the cycles since
 void ZDBAfterReset(void);                                                           // Call it when the CPU has been reset.

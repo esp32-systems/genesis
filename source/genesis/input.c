@@ -28,6 +28,10 @@
 #include "usb_keycodes.h"
 #include "input.h"
 #include "menu.h"
+#ifdef CPU_DEBUGGER
+#include "cpu_debugger.h"
+#include "z80_debugger.h"
+#endif
 
 #define CTRL            (0x11)                                                      // Either
 #define DEAD            (64)                                                        // A stick this near its middle is there
@@ -37,6 +41,9 @@ static const char *presses = NULL;                                              
 
 static void _KeyChanged(uint8_t code,uint8_t modifiers,bool isDown) {               // (This is in the keyboard's task.)
     if (!isDown || MENKey(code)) return;
+    #ifdef CPU_DEBUGGER
+    DBGKeyPressed(code);ZDBKeyPressed(code);
+    #endif
     if (code == KEY_ESC && (modifiers & CTRL)) powerWanted = true;
     if (code == KEY_P || code == KEY_ENTER) pauseWanted = true;
     if (code == KEY_F12 && (modifiers & CTRL)) turboWanted = true;
