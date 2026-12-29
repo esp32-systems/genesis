@@ -411,6 +411,7 @@ void DBGAfterReset(void) {
     _SetBreaks(dbg.running);
     if (visiting) dbg.codeAddress = cpu68k.pc;
     dbg.frameStart = cpu68k.totalCycles;
+    _KeysNow();                                                                     // (This one may not have been running, so has old ones.)
 }
 
 /**

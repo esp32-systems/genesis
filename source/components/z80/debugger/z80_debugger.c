@@ -417,6 +417,7 @@ void ZDBAfterReset(void) {
     _SetBreaks(zdb.running);
     if (visiting) zdb.codeAddress = z80.pc;
     zdb.frameStart = z80.totalCycles;
+    _KeysNow();                                                                     // (This one may not have been running, so has old ones.)
 }
 
 /**
