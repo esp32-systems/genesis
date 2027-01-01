@@ -2,7 +2,7 @@
 
 ## The 68000 : `cpu68k`
 
-From `atariste`. `CPUSetIRQLate(level)` is new : the interrupt is taken after one more instruction, at the level that was wanted then. The picture chip needs it, as a game that turns its interrupt on with a write gets to do the next instruction first. Its tests are in `source/components/cpu68k/test`.
+From `atariste`. `CPUSetIRQLate(level)` is new : the interrupt is taken after one more instruction, at the level that was wanted then. The picture chip needs it, as a game that turns its interrupt on with a write gets to do the next instruction first. Its tests are in `source/shared/parts/68000/test`.
 
 ## The Z80 : `z80`
 

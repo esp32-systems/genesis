@@ -46,6 +46,7 @@ static void _WriteSlow(uint16_t a,uint8_t d);
 
 #define IS_GENESIS              (__builtin_expect(mch.machine == MACHINE_GENESIS,1))
 
+#define Z80_NO_M1_WAIT
 #define Z80_NAME                Z80ExecuteInstructions
 #define Z80_CODE(a)             (z80map.page[(a) >> 13])
 #define Z80_READ_BASE(a)        (z80map.base[(a) >> 13])

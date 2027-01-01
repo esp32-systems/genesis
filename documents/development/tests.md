@@ -16,7 +16,7 @@ With a directory, it then runs each cartridge there, and checks that it draws so
 
 ## The 68000
 
-`source/components/cpu68k/test` has `make test` (each instruction, against the SingleStepTests, which it downloads) and `make random` (against Musashi). They are for changes to `cpu68k`.
+`source/shared/parts/68000/test` has `make test` (each instruction, against the SingleStepTests, which it downloads) and `make random` (against Musashi). They are for changes to `cpu68k`.
 
 ## Games
 
