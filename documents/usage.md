@@ -27,7 +27,7 @@ It needs a C compiler, CMake and SDL3. `build/genesis --help` lists the options.
 
 ## Starting a game
 
-A game is a `.md`, `.gen`, `.smd`, `.bin`, `.sms`, `.sg` or `.gg` file, or a `.zip` with one in it : [roms.md](roms.md). On the board's SD card, put them in `/genesis`. On a PC, they can be anywhere below the directory that it is started from, which is its "SD card".
+A game is a `.md`, `.gen`, `.smd`, `.bin`, `.sms`, `.sg` or `.gg` file, or a `.zip` with one in it : [roms.md](roms.md). On the board's SD card, put them in `/software/genesis`. On a PC, they can be anywhere below the directory that it is started from, which is its "SD card".
 
 If there isn't one in, it shows a list to choose from. After that Print Screen opens the menu, and "Cartridge" has the same list. A letter goes to the next name that starts with it. The game that was in is there again the next time.
 
@@ -75,7 +75,7 @@ On the Genesis, "Socket 1" and "Socket 2" in the menu have what is in each :
 
 ## The menu
 
-Arrow keys move and change, and Return chooses. What you choose is kept in `genesis.cfg`, which is in `/genesis` on the board.
+Arrow keys move and change, and Return chooses. What you choose is kept in `genesis.cfg`, which is in `/software/genesis` on the board.
 
 - **Where it is from** : America's and Japan's show 60 pictures a second, and Europe's 50. "Automatic" is as the cartridge or its name says. Some games refuse to run on the wrong one. It changes when it is next restarted.
 - **Pixels** : square, as wide as a television's, or all the display.

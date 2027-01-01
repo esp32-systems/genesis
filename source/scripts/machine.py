@@ -20,7 +20,7 @@ from control import *
 NAME = "the Genesis"
 GREETING = "GENESISCONTROL"
 ROMS = "genesis"
-ROM_DIRECTORY = "/genesis"
+ROM_DIRECTORY = "/software/genesis"
 HAS = "try turbo sound network profile load joy"
 REGISTERS = [ "D"+str(n) for n in range(8) ] + [ "A"+str(n) for n in range(8) ] + [ "PC","SR" ]
 FLAGS = ("SR","T-S--210---XNZVC")
@@ -28,7 +28,7 @@ JOYSTICK = { "up":1,"down":2,"left":4,"right":8,"b":16,"c":32,"a":64,"start":128
 PLAYERS = { "1":"0","2":"1","3":"2","4":"3","5":"4" }
 MEMORIES = { "z80":("PEEKZ80","POKEZ80","as the Z80 sees it"),"vram":("PEEKVRAM",None,"the video chip's memory"),
              "cram":("PEEKCRAM",None,"its colours") }
-START_DIRECTORY = "/genesis"
+START_DIRECTORY = "/software/genesis"
 REGIONS = [ "auto","usa","europe","japan" ]
 DEVICES = [ "pad6","pad3","mouse","tap","gun","none" ]
 MACHINES = [ "Genesis","Master System","Game Gear" ]
