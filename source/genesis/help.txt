@@ -17,5 +17,5 @@ Options :
   -dump <f>        save the RAM when it closes : the Genesis's 64K, or the Master System's 8K
   -samples <f>     save the sound : 16 bit samples, two channels, 48000Hz
 
-Print Screen is the menu, and Scroll Lock the debugger. Ctrl-Escape turns it off and on, Ctrl-F12 is turbo, and
+Ctrl-F11 is the menu, and Scroll Lock the debugger. Ctrl-Escape turns it off and on, Ctrl-F12 is turbo, and
 P is the Master System's Pause button.
